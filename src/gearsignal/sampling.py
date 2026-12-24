@@ -76,9 +76,11 @@ def sample(root: Path, seed: int = 42) -> dict:
                 FROM population LEFT JOIN selected USING(review_id)
                 GROUP BY ALL ORDER BY ALL
             """).fetchall())
-        manifest = {"seed": seed, "sizes": sizes, "population": count, "sha256": {
-            name: digest(work / f"{name}.jsonl") for name in SIZES
-        }}
+        manifest = {
+            "seed": seed, "sizes": sizes, "population": count,
+            "corpus_sha256": digest(root / "reviews.parquet"),
+            "sha256": {name: digest(work / f"{name}.jsonl") for name in SIZES},
+        }
         (work / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
         if output.exists():
             if all((output / p.name).is_file() and digest(output / p.name) == digest(p)
@@ -95,6 +97,8 @@ def sample(root: Path, seed: int = 42) -> dict:
 def verify(root: Path) -> dict:
     folder = root / "splits"
     manifest = json.loads((folder / "manifest.json").read_text())
+    if digest(root / "reviews.parquet") != manifest["corpus_sha256"]:
+        raise ValueError("The filtered corpus has changed since sampling")
     used = set()
     for name, maximum in SIZES.items():
         source = folder / f"{name}.jsonl"

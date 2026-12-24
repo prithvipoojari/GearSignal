@@ -40,6 +40,7 @@ class Experiment:
             "prompt": llm.prompt_hash(),
             "guide": sampling.digest(Path("LABELING.md")),
             "student": sampling.digest(Path(__file__).with_name("student.py")),
+            "corpus": self.manifest["corpus_sha256"],
             "splits": self.manifest["sha256"],
         }
         lock = self.runs / "protocol.json"
@@ -48,7 +49,20 @@ class Experiment:
                 raise ValueError("Frozen benchmark changed. Keep the test set out of tuning.")
         else:
             save(lock, protocol)
+        reference = self.references / "test.jsonl"
+        if reference.is_file():
+            self._freeze_test_reference(reference)
         return protocol
+
+    def _freeze_test_reference(self, reference):
+        lock = self.runs / "reference_test.json"
+        fingerprint = {"sha256": sampling.digest(reference)}
+        if lock.exists() and read(lock) != fingerprint:
+            raise ValueError("Test reference changed after freezing. Keep the original results.")
+        if not lock.exists():
+            if ids(self.source("test")) != set(evaluation.read_labels(reference, max_records=200)):
+                raise ValueError("Incomplete test reference")
+            save(lock, fingerprint)
 
     def tag(self, provider, split, rpm=None):
         allowed = {"qwen": {"dev", "test", "train"}, "gemini": {"test", "extra"}}
@@ -90,10 +104,6 @@ class Experiment:
         target = self.manifest["sizes"][split]
         if ids(self.source(split)) != set(evaluation.read_labels(reference, max_records=target)):
             raise ValueError(f"Reference IDs differ from {split} sample")
-        lock = self.runs / f"reference_{split}.json"
-        fingerprint = {"sha256": sampling.digest(reference)}
-        if split == "test" and lock.exists() and read(lock) != fingerprint:
-            raise ValueError("Test reference changed after scoring. Keep the original results.")
         results = {}
         for model in report.TAGGERS:
             folder = self.runs
@@ -115,7 +125,6 @@ class Experiment:
             results[model] = {**scores, "metrics": summary}
         if not results:
             raise ValueError("No completed predictions available for this split")
-        save(lock, fingerprint)
         save(self.runs / f"{split}_scores.json", results)
         return results
 

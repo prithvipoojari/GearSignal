@@ -22,6 +22,8 @@
 | A logistic regression solver produced deprecation warnings on the installed library. | Use LBFGS and handle constant classes explicitly. | Tests run with warnings treated as errors. |
 | The first end-to-end test double omitted the retry argument. | Match the live request signature. | 72 local tests passed, including the full synthetic pipeline. |
 | No Gemini key was configured during the initial run. | Keep the cloud runs separate and cap them to the test and extra splits. | Offline tests verify pricing, usage, retry accounting and rejection of unsupported splits. |
+| On three invented checks, Qwen tagged a negated issue and missed wear on a mouse wheel. | Before sampling, clarify the positive-review decision and require both the affected function and durability for failures after use. | The revised prompt handled all three checks as intended. They are excluded from the benchmark. |
+| Windows Git detected different directory ownership during setup. | Reinitialize the empty repository under its owner, preserving the empty original locally. | The first [Actions run](https://github.com/prithvipoojari/GearSignal/actions/runs/51503500550) passed on Windows and Linux. |
 
 ## Reproduction notes
 

@@ -55,7 +55,7 @@ python -m gearsignal.annotate data/splits/dev.jsonl data/reference/dev.jsonl
 python -m gearsignal.annotate data/splits/test.jsonl data/reference/test.jsonl
 ```
 
-Start [Ollama for Windows](https://docs.ollama.com/windows) locally. Use the first command below to download the model if needed. The final command resumes matching predictions, trains the student, scores both models, selects a local tagger and regenerates the report.
+Start [Ollama for Windows](https://docs.ollama.com/windows) locally. With the portable Windows build under `.tools/ollama` and existing weights under `.tools/models`, run `.\scripts\Start-LocalModel.ps1` after a restart. Otherwise, use the first command below to download the model if needed. The final command resumes matching predictions, trains the student, scores both models, selects a local tagger and regenerates the report.
 
 ```powershell
 ollama pull qwen3:4b

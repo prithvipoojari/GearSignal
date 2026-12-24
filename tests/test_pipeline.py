@@ -82,6 +82,9 @@ def test_sampling(tmp_path):
     (tmp_path / "splits/test.jsonl").write_text("")
     with pytest.raises(ValueError, match="Modified"):
         verify(tmp_path)
+    (tmp_path / "reviews.parquet").write_bytes(b"changed corpus")
+    with pytest.raises(ValueError, match="corpus"):
+        verify(tmp_path)
 
 
 @pytest.mark.parametrize("themes", [[], ["invalid"], ["comfort"] * 2, ["value", "no_complaint"]])
