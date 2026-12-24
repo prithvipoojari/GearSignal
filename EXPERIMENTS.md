@@ -24,6 +24,23 @@
 | No Gemini key was configured during the initial run. | Keep the cloud runs separate and cap them to the test and extra splits. | Offline tests verify pricing, usage, retry accounting and rejection of unsupported splits. |
 | On three invented checks, Qwen tagged a negated issue and missed wear on a mouse wheel. | Before sampling, clarify the positive-review decision and require both the affected function and durability for failures after use. | The revised prompt handled all three checks as intended. They are excluded from the benchmark. |
 | Windows Git detected different directory ownership during setup. | Reinitialize the empty repository under its owner, preserving the empty original locally. | The first [Actions run](https://github.com/prithvipoojari/GearSignal/actions/runs/51503500550) passed on Windows and Linux. |
+| On the development split, the model returned both `switches` and `no_complaint` for a broken key on an otherwise liked board. Repeating the request produced the same contradiction. | Reject the output. On a retry, ask one Boolean question per complaint and validate all fields. | Four retries recovered all four invalid responses in the completed development run. The prompt and fallback were frozen before test inference. |
+
+## Measured development run
+
+The filter retained 30,096 of 43,886,944 reviews. All 65 observed brand × device × rating strata occur in both reference splits. The 100 development, 200 test, 20,000 training and 100 extra review IDs are mutually disjoint.
+
+Ollama 0.40.25 served Qwen3 4B (digest prefix `359d7dd4bcda`) on an RTX 4060 Laptop GPU. The final development run completed 100 reviews in 43.45 seconds, including retries. Micro F1 was 0.694, macro F1 was 0.673, and 49 theme sets matched exactly. These numbers describe development only.
+
+## Frozen test benchmark
+
+The final request fingerprint begins with `44617e82e1a3`. The run locked the sample, corpus, guide, reference and student configuration before test inference. The test set is reserved for evaluation and post hoc failure analysis.
+
+| Run | Cases | Seconds | Input tokens | Output tokens | Retry cases | Clipped inputs |
+|---|---:|---:|---:|---:|---:|---:|
+| Qwen3 4B · test | 200 | 82.47 | 120,730 | 4,248 | 4 | 1 |
+
+All 200 predictions passed validation. The model matched 77 entire theme sets. The [score table](docs/scores.csv) separates extra tags from misses. The benchmark measures agreement with one set of reference decisions. There has been no independent human adjudication.
 
 ## Reproduction notes
 

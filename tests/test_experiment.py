@@ -48,6 +48,12 @@ def test_offline_run_and_freeze(tmp_path, monkeypatch):
     assert page["results"]["student"]["micro_f1"] == 1
     assert page["groups"][0]["n"] == 400
     assert "hurt my hands" not in (exp.docs / "data.js").read_text()
+    def no_further_calls(*args):
+        pytest.fail("Reused Qwen predictions should require no new requests")
+    monkeypatch.setattr(llm, "_request", no_further_calls)
+    combined = exp.runs / "qwen_all.jsonl"
+    exp._complete_qwen(root / "reviews.parquet", combined, 400)
+    assert len(combined.read_text().splitlines()) == 400
     references = exp.references / "test.jsonl"
     references.write_text(references.read_text().replace('"comfort"', '"lighting"'))
     with pytest.raises(ValueError, match="reference changed"):

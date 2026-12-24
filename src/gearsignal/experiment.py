@@ -128,6 +128,40 @@ class Experiment:
         save(self.runs / f"{split}_scores.json", results)
         return results
 
+    def _complete_qwen(self, reviews, predictions, n):
+        """Reuse identical frozen predictions, including their measured timing."""
+        import duckdb
+
+        # Place known records at the front so the normal resume path rechecks
+        # every title/body fingerprint, prompt, model, ID and Pydantic label.
+        source = self.runs / "corpus.jsonl"
+        previous = [
+            self.runs / llm.prompt_hash()[:12] / "qwen_dev.jsonl",
+            self.runs / "qwen_test.jsonl",
+            self.runs / "qwen_train.jsonl",
+        ]
+        if not predictions.exists():
+            tmp = predictions.with_suffix(".partial")
+            with tmp.open("w", encoding="utf-8") as sink:
+                index = 0
+                for completed in previous:
+                    with completed.open(encoding="utf-8") as rows:
+                        for line in rows:
+                            index += 1
+                            row = json.loads(line)
+                            row["index"] = index
+                            sink.write(json.dumps(row) + "\n")
+            tmp.replace(predictions)
+        with duckdb.connect() as db:
+            db.execute("SET threads=2")
+            db.execute("""COPY (
+                SELECT r.review_id, title, text, product_type
+                FROM read_parquet(?) r LEFT JOIN read_json(?, format='newline_delimited',
+                    columns={review_id:'VARCHAR', 'index':'INT'}) p USING(review_id)
+                ORDER BY p.index NULLS LAST, r.review_id
+            ) TO ? (FORMAT JSON)""", [str(reviews), str(predictions), str(source)])
+        llm.run("qwen", source, predictions, n)
+
     def publish(self, trends=False):
         """Export only aggregates. Choose the faster feasible local method on development."""
         results = self.score()
@@ -153,12 +187,6 @@ class Experiment:
             if name == "student":
                 student.predict(reviews, self.runs / "classifier.joblib", predictions)
             else:
-                import duckdb
-                source = self.runs / "corpus.jsonl"
-                with duckdb.connect() as db:
-                    db.execute("""COPY (SELECT review_id, title, text, product_type
-                        FROM read_parquet(?) ORDER BY review_id) TO ? (FORMAT JSON)""",
-                               [str(reviews), str(source)])
-                llm.run(name, source, predictions, n)
+                self._complete_qwen(reviews, predictions, n)
         return report.build(reviews, predictions, results, name, MINIMUM, self.docs,
                             read(self.data / "counts.json"))

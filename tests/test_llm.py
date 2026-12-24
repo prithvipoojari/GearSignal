@@ -141,11 +141,15 @@ def test_http_failure_stops_and_preserves_prefix(post, files):
 def test_local_invalid_output_gets_one_fixed_retry(post, files):
     bad = qwen()
     bad.json.return_value["message"]["content"] = '{"themes":["software","no_complaint"]}'
-    post.side_effect = [bad, qwen(), bad, bad, qwen()]
+    repaired = qwen()
+    repaired.json.return_value["message"]["content"] = json.dumps(
+        {k: k == "software" for k in THEMES if k != "no_complaint"})
+    post.side_effect = [bad, repaired, bad, bad, qwen()]
     metrics = llm.run("qwen", *files, limit=1)
     assert metrics["validation_retries"] == 1
     assert metrics["input_tokens"] == 400 and metrics["output_tokens"] == 20
-    assert post.call_args.kwargs["json"]["messages"][0]["content"] == llm.SYSTEM + llm.RETRY
+    assert post.call_args.kwargs["json"]["messages"][0]["content"] == llm.RETRY
+    assert json.loads(files[1].read_text())["themes"] == ["software"]
     with pytest.raises(RuntimeError, match="ValidationError"):
         llm.run("qwen", *files, limit=2)
     assert post.call_count == 4

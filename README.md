@@ -6,9 +6,26 @@ A gamer can love a mouse and still have to replace it after the wheel breaks. A 
 
 ## Results
 
-The metadata pass retained **287 products** from **1,610,012 Electronics listings**. Thirteen of fifteen possible brand and device combinations are represented. No qualifying HyperX mice or keyboards appeared under these rules. Missing combinations mean missing evidence.
+The pipeline scanned **43,886,944 Electronics reviews** and retained **30,096**. The metadata pass matched 287 parent products from 1,610,012 listings. Thirteen of fifteen possible brand and device combinations are represented. No qualifying HyperX mice or keyboards appeared under these rules. Missing combinations mean missing evidence.
 
-The report only displays completed experiments. Per-theme results require predictions for all 200 test reviews. Full-set charts require one valid prediction per filtered review. The extra Gemini sample never contributes to test F1.
+| Review filter | Rows kept |
+|---|---:|
+| Original Electronics category | 43,886,944 |
+| Product join | 35,242 |
+| Valid fields | 35,242 |
+| Minimum length | 31,095 |
+| Unique normalized body | 30,735 |
+| Classified as English | 30,096 |
+
+### Held-out benchmark
+
+| Model | Test reviews | Micro F1 | Macro F1 | Exact match | Reviews/min |
+|---|---:|---:|---:|---:|---:|
+| Qwen3 4B · RTX 4060 Laptop | 200 | 0.672 | 0.660 | 38.5% | 145.5 |
+
+Qwen identified sensor and click complaints most reliably (F1 0.880, 25 reference positives). It missed 40 of 48 complaints tagged `other` (F1 0.250). The [per-theme table](docs/scores.csv) includes precision, recall, F1, support, false positives and false negatives.
+
+Only completed runs appear above. Full-set charts require one valid prediction per filtered review. The additional Gemini sample is excluded from test F1. Gemini usage and dollar costs are pending a metered run.
 
 ## How I built this
 
@@ -27,7 +44,7 @@ The implementation uses Python, DuckDB, Parquet, Pydantic and scikit-learn. The 
 ### Experiment protocol
 
 - **Reference labels** use the title, body and device type. A review can have multiple themes. `no_complaint` is exclusive. The references lack independent human validation. The evaluation measures agreement with those references.
-- **Qwen3 4B** runs via Ollama with thinking disabled, temperature zero, an 8,192-token context and a 128-token output cap. **Gemini 3.5 Flash-Lite** runs via the REST API on the test and extra splits only. The models receive the same instructions. Long inputs preserve both ends. Pydantic rejects empty arrays, duplicates, unknown themes and conflicting labels.
+- **Qwen3 4B** runs via Ollama with thinking disabled, temperature zero, an 8,192-token context and a 128-token output cap. **Gemini 3.5 Flash-Lite** runs via the REST API on the test and extra splits only. The models receive the same initial instructions. Long inputs preserve both ends. Pydantic rejects empty arrays, duplicates, unknown themes and conflicting labels. If Qwen returns an invalid label list, a single retry requests a Boolean for each complaint. All false maps to `no_complaint`. A second failure stops the run.
 - **The student** fits L2-normalized unigram and bigram TF-IDF on the training pool only, with a 75,000-feature ceiling and a minimum document frequency of two. Eleven class-balanced binary logistic regressions use a fixed probability cutoff above 0.5. An empty set becomes `no_complaint`. A constant predictor handles any class missing positive or negative examples.
 - **Holdout controls** verify split hashes and disjointness. The first training or test run locks the prompt, guide, student code and split fingerprints. Only development results inform prompt work and trend selection. The scoring code requires an exact ID match and freezes the test references on first scoring.
 - **Metrics** report precision, recall, F1 and support by label. Micro F1 pools all TP, FP and FN. Macro F1 averages all 12 label scores equally. Undefined metrics are zero. Private error files record missed and extra labels per review. The public report includes only aggregate counts.
@@ -77,7 +94,12 @@ The last command supports top-complaint questions with one optional brand, devic
 
 ## Failure analysis and limitations
 
-For each completed model, compare `runs/*_test.errors.jsonl` with the private test inputs. Check negation, comparisons with older devices, multiple problems, and the boundary between defects and wear. For example, a wheel that breaks after a week warrants both wheel and durability labels. These are diagnostic checks. Changing the prompt after looking at test mistakes would require a fresh evaluation set.
+Two held-out Qwen errors illustrate why theme-level counts matter. Examples are paraphrased.
+
+- **Praise mistaken for a complaint.** A headset owner liked the fit but reported failure after a year. Qwen added comfort to the correct durability tag. It produced 24 extra comfort tags overall.
+- **Defect mistaken for wear.** A buyer objected to paying a premium for a keyboard with a dead key on arrival. Qwen identified the key failure, missed the price objection and added durability despite no history of wear.
+
+Some apparent errors are ambiguous. A buyer described disabling automatic power-off and praised the audio. The reference treated the setup friction as a software complaint while Qwen found no criticism. An independent review of disagreements would help separate labeling noise from model errors. These cases stay out of prompt tuning.
 
 Amazon reviewers aren't all gamers. Review counts measure reported experiences, not device failure rates or market share. The category excludes some gaming products sold elsewhere. Brand and type inference can miss model-only titles or retain ambiguous bundles. Short reviews, duplicate text, language detection and the partial final year can shift the mix. A balanced test sample differs from the corpus distribution, and rare labels have uncertain estimates. The student can reproduce teacher errors.
 
