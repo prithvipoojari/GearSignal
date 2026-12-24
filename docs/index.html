@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A study of complaints about gaming keyboards, mice and headsets in Amazon Reviews 2023, with a benchmark of multi-label classifiers.">
+  <title>GearSignal · Gaming peripheral reviews</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="data.js" defer></script>
+  <script src="report.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to report</a>
+<header>
+  <a class="logo" href="#main" aria-label="GearSignal home">
+    <svg width="34" height="29" viewBox="0 0 34 29" aria-hidden="true">
+      <path d="M2 19h4l5-14 5 19 5-14 4 9h7" stroke="currentColor" stroke-width="3.8" stroke-linejoin="round" fill="none"/>
+    </svg>GearSignal
+  </a>
+  <nav aria-label="Report"><a href="#trends">Trends</a><a href="#models">Models</a><a href="#method">Method</a></nav>
+</header>
+<main id="main">
+  <div class="hero">
+    <div>
+      <div class="kicker">Amazon Reviews 2023 &nbsp; / &nbsp; Electronics</div>
+      <h1>What goes wrong<br>with <em>gaming gear?</em></h1>
+      <p>From dropped connections to double clicks, which problems do buyers mention most? How well can three classifiers spot them in reviews?</p>
+      <div id="status" role="status">Analysis pending</div>
+    </div>
+    <img src="mouse.svg" width="484" height="370" alt="">
+  </div>
+  <noscript>This report needs JavaScript to display its local aggregate data.</noscript>
+  <dl id="overview">
+    <div><dt>Brands</dt><dd>5</dd></div>
+    <div><dt>Product types</dt><dd>3</dd></div>
+    <div><dt>Theme labels</dt><dd>12</dd></div>
+    <div><dt>Test set target</dt><dd>200</dd></div>
+  </dl>
+  <section id="trends">
+    <div class="kicker">01 &nbsp; / &nbsp; Review trends</div>
+    <h2>Complaint share</h2>
+    <p id="trend-info">Trends will appear after a benchmarked classifier tags every eligible review.</p>
+    <div id="filters" hidden>
+      <div class="controls">
+        <label>Brand<select id="brand"></select></label>
+        <label>Product<select id="product"></select></label>
+      </div>
+      <div class="pair">
+        <article>
+          <div class="row"><h3>By theme</h3><select id="year" aria-label="Year for theme ranking"></select></div>
+          <p class="note" id="base" aria-live="polite"></p>
+          <div id="ranking"></div>
+        </article>
+        <article>
+          <div class="row"><h3>By year</h3><select id="theme" aria-label="Theme for yearly breakdown"></select></div>
+          <p class="note">Tagged reviews as a share of each year's total.</p>
+          <div id="annual" aria-live="polite"></div>
+        </article>
+      </div>
+      <a class="download" download href="trends.csv">Download review trends (CSV) ↓</a>
+    </div>
+    <p class="note">Each share uses all eligible reviews in its group. One review can mention several problems, so shares can add up to more than 100%. Groups with fewer than <span id="minimum">50</span> reviews are hidden.</p>
+    <details id="labels">
+      <summary>What counts as a complaint?</summary>
+      <p>There must be a specific negative experience or criticism. A low star rating alone is insufficient. “No complaint” always stands alone.</p>
+      <dl class="definitions">
+        <div><dt>Software</dt><dd>Apps, drivers, profiles or firmware</dd></div>
+        <div><dt>Durability</dt><dd>Breakage, wear or early failure</dd></div>
+        <div><dt>Connectivity</dt><dd>Pairing, dropouts, latency or battery issues</dd></div>
+        <div><dt>Comfort</dt><dd>Fit, pressure or fatigue</dd></div>
+        <div><dt>Sound or mic</dt><dd>Playback or voice quality</dd></div>
+        <div><dt>Sensor or clicks</dt><dd>Tracking, mouse buttons or scrolling</dd></div>
+        <div><dt>Switches</dt><dd>Key feel or registration</dd></div>
+        <div><dt>Lighting</dt><dd>Brightness, colors or effects</dd></div>
+        <div><dt>Value</dt><dd>Cost relative to quality</dd></div>
+        <div><dt>Support</dt><dd>Service or warranty problems</dd></div>
+        <div><dt>Other</dt><dd>Complaints outside these categories</dd></div>
+        <div><dt>No complaint</dt><dd>No relevant criticism</dd></div>
+      </dl>
+    </details>
+  </section>
+  <section id="models">
+    <div class="kicker">02 &nbsp; / &nbsp; Benchmark</div>
+    <h2>How well do the models agree with the reference labels?</h2>
+    <p id="bench-info">The benchmark requires predictions for all 200 held-out reviews before reporting a model's scores.</p>
+    <div id="benchmark" hidden>
+      <div class="scroll" tabindex="0" role="region" aria-label="Model benchmark">
+        <table>
+          <thead><tr><th>Classifier</th><th>Micro F1</th><th>Macro F1</th><th>Reviews / min</th><th>API cost / 10k</th></tr></thead>
+          <tbody id="comparison"></tbody>
+        </table>
+      </div>
+      <p class="note">Micro F1 pools all decisions. Macro F1 weights each label equally, including “No complaint.” Undefined scores count as zero. Local runs exclude hardware and electricity costs.</p>
+      <details>
+        <summary>Model versions, throughput and token usage</summary>
+        <div id="usage"></div>
+      </details>
+      <div class="row"><h3>Scores by theme</h3><select id="model" aria-label="Classifier for theme scores"></select></div>
+      <div class="scroll" tabindex="0" role="region" aria-label="Theme scores">
+        <table>
+          <thead><tr><th>Theme</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th><th>Extra</th><th>Missed</th></tr></thead>
+          <tbody id="scores"></tbody>
+        </table>
+      </div>
+      <p class="note">Support counts reviews with the reference label. Extra tags are false positives and missed tags are false negatives. Rare themes have less reliable scores.</p>
+      <a class="download" download href="scores.csv">Download theme scores (CSV) ↓</a>
+    </div>
+    <p class="note" id="missing"></p>
+    <div class="models">
+      <article><span>Local LLM</span><h3>Qwen3 4B</h3><p>Runs through Ollama and supplies training labels for the smaller model.</p></article>
+      <article><span>Cloud LLM</span><h3>Gemini</h3><p>Uses a capped sample. Token usage and published API prices determine the estimated cost.</p></article>
+      <article><span>Local classifier</span><h3>TF-IDF + logistic regression</h3><p>Learns from Qwen's labels to test how much accuracy a simpler model can retain.</p></article>
+    </div>
+  </section>
+  <section id="method">
+    <div class="kicker">03 &nbsp; / &nbsp; Method</div>
+    <h2>From reviews to labels</h2>
+    <div class="pair">
+      <article>
+        <h3>Scope and sampling</h3>
+        <p>The study covers gaming keyboards, mice and headsets from Corsair, Logitech, Razer, SteelSeries and HyperX. DuckDB joins Electronics reviews to matching products by parent ASIN. Filters remove duplicates, very short reviews and reviews classified as non-English.</p>
+        <p>The 300-review sampling plan balances brand, product type and star rating. It reserves 100 reviews for development and 200 for the held-out benchmark. Both splits stay out of student training.</p>
+      </article>
+      <article>
+        <h3>How to read the results</h3>
+        <p>These shares describe what reviewers mention. They cannot establish product failure rates. Amazon reviewers may use this gear for activities other than gaming. Product mix, language filtering and review volume can change over time.</p>
+        <p>The reference labels lack independent human validation. Both model errors and inconsistent reference labels can affect the measured scores. The student may repeat Qwen's mistakes.</p>
+      </article>
+    </div>
+    <details id="funnel" hidden>
+      <summary>Row counts by processing step</summary>
+      <table aria-label="Processing steps"><tbody id="stages"></tbody></table>
+    </details>
+  </section>
+</main>
+<footer><span>Data from <a href="https://amazon-reviews-2023.github.io/">Amazon Reviews 2023</a> · McAuley Lab</span><a href="#main">Back to top ↑</a></footer>
+</body>
+</html>

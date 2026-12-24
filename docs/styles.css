@@ -1,0 +1,121 @@
+:root {
+  color-scheme: dark;
+  --ink: #f4f7f7;
+  --sub: #b5c3c6;
+  --bg: #0b1013;
+  --dim: #263437;
+  --green: #bffa6c;
+  --cyan: #78ddda;
+  --mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  font: 16px/1.6 "Segoe UI", Arial, sans-serif;
+}
+* { box-sizing: border-box }
+body { margin: 0; color: var(--ink); background: var(--bg) }
+[hidden] { display: none !important }
+header, main, footer { width: min(1136px, 90%); margin: auto }
+header, footer, .row, nav, .logo, .controls { display: flex; align-items: center; gap: 1rem }
+header, footer, .row { justify-content: space-between; flex-wrap: wrap }
+header { padding-block: 1.25rem; border-bottom: 1px solid var(--dim) }
+a { color: var(--green); text-underline-offset: .22em }
+a:hover { color: white }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 4px }
+.skip { position: fixed; top: -100px; padding: .65rem; background: var(--bg); z-index: 1 }
+.skip:focus { top: 0 }
+.logo { gap: .5rem; font-weight: 750; color: white; font-size: 1.4rem; letter-spacing: -.055em }
+.logo svg { color: var(--green) }
+nav { gap: clamp(1rem, 3vw, 3rem) }
+.logo, nav a { text-decoration: none }
+nav a { font-size: .94rem; color: var(--sub) }
+.hero { display: grid; grid-template-columns: 55% 45%; align-items: center; padding: 2.9rem 0 }
+.hero img { width: 100%; height: auto }
+.kicker, .models span, dt, label, .download {
+  font: bold .78rem/1.5 var(--mono);
+  color: var(--green);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+h1, h2, h3 { line-height: 1.1; margin: 0; text-wrap: balance }
+h1 { font-size: clamp(2.65rem, 5.5vw, 4.35rem); letter-spacing: -.061em; margin: 1.05rem 0 1.35rem }
+em { color: var(--green); font-style: normal }
+h2 { font-size: clamp(1.95rem, 3.4vw, 2.7rem); letter-spacing: -.045em; margin: .6rem 0 1rem; max-width: 30ch }
+h3 { font-size: 1.28rem; letter-spacing: -.024em }
+p, footer { color: var(--sub); margin-block: .8rem; max-width: 80ch }
+.hero p { max-width: 49ch; font-size: 1.1rem }
+#status { color: var(--sub); font: .86rem var(--mono); margin-top: 1.75rem }
+#status::before { content: ""; display: inline-block; width: .58rem; height: .58rem; border-radius: 50%; background: #ffbf69; margin-right: .65rem }
+#status.complete::before { background: var(--green) }
+#overview, .definitions, .pair, .models { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.5rem }
+#overview { grid-template-columns: repeat(4, 1fr); margin: 0; background: #121c1f; padding: 1.5rem 0; gap: 0 }
+#overview div { padding-left: clamp(1rem, 3vw, 2.75rem) }
+#overview div + div { border-left: 1px solid #304143 }
+dt, .models span, label { color: var(--sub); font-weight: 500 }
+dd { margin: 0 }
+#overview dd { font-size: clamp(1.4rem, 2.6vw, 2.15rem); font-weight: 600; line-height: 1.2; letter-spacing: -.04em; margin-top: .4rem }
+section { padding: 4rem 0; border-bottom: 1px solid var(--dim) }
+.note { font-size: .9rem; margin-block: 1rem }
+.controls { margin-top: 1.7rem }
+select {
+  display: block;
+  border: 1px solid #475b5e;
+  border-radius: .3rem;
+  padding: .55rem 1.7rem .55rem .65rem;
+  font: .94rem "Segoe UI", Arial, sans-serif;
+  color: var(--ink);
+  background: #152024;
+}
+select, summary { cursor: pointer }
+select:hover { border-color: var(--green) }
+label select { margin-top: .3rem; min-width: 10rem }
+.row { margin: 1.8rem 0 1rem }
+.bar { display: grid; grid-template-columns: 8.8rem 1fr 4rem; align-items: center; gap: .7rem; margin: .72rem 0; font-size: .92rem }
+.bar b { font: .88rem var(--mono); text-align: right }
+.rail { background: var(--dim); height: .5rem }
+.rail i { display: block; height: 100%; background: var(--green) }
+#annual .rail i { background: var(--cyan) }
+.download { display: inline-block; margin: 1rem 0; font-size: .75rem }
+details { padding: 1rem 1.4rem; background: #121c1f; margin-top: 1.5rem }
+summary { color: var(--ink); font-weight: 600 }
+summary::marker { color: var(--green) }
+.definitions { grid-template-columns: repeat(3, 1fr); gap: 1rem }
+.definitions dt, .models span { color: var(--cyan) }
+.definitions dd { color: var(--sub); font-size: .92rem }
+.models { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2rem; margin-top: 2rem }
+.models h3 { margin-top: .5rem }
+.models article { border-top: 1px solid #364a50; padding-top: 1rem }
+.scroll { overflow-x: auto }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums }
+td, th { border-bottom: 1px solid var(--dim); padding: .7rem .85rem; text-align: right; white-space: nowrap; font-weight: 400 }
+th:first-child { text-align: left; padding-left: 0 }
+thead { color: var(--sub); font-size: .92rem }
+tbody tr:hover { background: #132124 }
+#comparison td:nth-child(2), #scores td:nth-child(4) { color: var(--green) }
+#method .pair { margin-top: 2rem }
+footer { font-size: .85rem; padding: 1.5rem 0; max-width: 1136px }
+@media (max-width: 860px) {
+  .pair { grid-template-columns: 1fr; gap: 1.5rem }
+  .hero { grid-template-columns: 62% 38% }
+  .hero p { font-size: 1rem }
+  .models { gap: 1.2rem }
+}
+@media (max-width: 680px) {
+  header { padding-block: .8rem }
+  .logo { font-size: 1.12rem; gap: .25rem }
+  .logo svg { width: 26px }
+  nav { gap: .72rem }
+  nav a { font-size: .8rem }
+  .hero { grid-template-columns: 1fr; padding: 2.4rem 0 0 }
+  .hero img { max-width: 340px; margin: auto }
+  h1 { font-size: clamp(2rem, 9.8vw, 3.5rem) }
+  .kicker, dt { font-size: .69rem }
+  #overview, .definitions { grid-template-columns: 1fr 1fr; row-gap: 1.35rem }
+  #overview div:nth-child(odd) { border: 0 }
+  .models { grid-template-columns: 1fr }
+  .controls { flex-wrap: wrap; gap: .65rem }
+  label select { min-width: 0; padding-right: .6rem }
+  section { padding: 2.6rem 0 }
+  .bar { grid-template-columns: 7.8rem 1fr 3.6rem; gap: .5rem; font-size: .82rem }
+  .bar b { font-size: .82rem }
+  details { padding: 1rem }
+  .definitions { gap: .65rem }
+  .definitions dd { font-size: .86rem }
+}

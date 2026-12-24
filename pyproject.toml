@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gearsignal"
+version = "0.1.0"
+description = "An evaluation lab for complaints about gaming peripherals"
+requires-python = ">=3.11"
+dependencies = [
+    "duckdb>=1.4,<3",
+    "lingua-language-detector>=2,<3",
+    "pydantic>=2.10,<3",
+    "requests>=2.32,<3",
+    "scikit-learn>=1.6,<2",
+    "joblib>=1.4,<2",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[project.scripts]
+gearsignal = "gearsignal.__main__:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
