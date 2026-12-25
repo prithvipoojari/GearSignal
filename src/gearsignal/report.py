@@ -20,8 +20,8 @@ STAGES = (
 ASSETS = Path(__file__).resolve().parents[2] / "docs"
 
 
-def trends(reviews: Path, predictions: Path, minimum: int) -> list[dict]:
-    """Count every theme over all reviews in each slice, including the no-complaint reviews."""
+def _tables(reviews: Path, predictions: Path, minimum: int) -> tuple[list[dict], list[dict]]:
+    """Compute annual groups and complete multi-year windows before suppression."""
     if minimum < 1:
         raise ValueError("minimum must be positive")
     with duckdb.connect() as db:
@@ -69,16 +69,36 @@ def trends(reviews: Path, predictions: Path, minimum: int) -> list[dict]:
             f"""SELECT brand, product_type, year, count(*), {measures}
                 FROM r JOIN p USING (review_id)
                 GROUP BY CUBE(brand, product_type, year)
-                HAVING count(*) >= ?
-                ORDER BY brand NULLS FIRST, product_type NULLS FIRST, year NULLS FIRST""",
-            [minimum],
+                ORDER BY brand NULLS FIRST, product_type NULLS FIRST, year NULLS FIRST"""
         ).fetchall()
-    if not rows:
+    def group(b, p, y, n, hits):
+        return dict(brand=b, product_type=p, year=y, n=n, counts=dict(zip(THEMES, hits, strict=True)))
+
+    groups = [group(b, p, y, n, hits) for b, p, y, n, *hits in rows if n >= minimum]
+    if not groups:
         raise ValueError("Corpus is below the minimum reporting threshold")
-    return [
-        dict(brand=b, product_type=p, year=y, n=n, counts=dict(zip(THEMES, hits, strict=True)))
-        for b, p, y, n, *hits in rows
-    ]
+    # Include even low-volume years in a window's denominator. Only export a
+    # window if the combined sample meets the same minimum as annual groups.
+    annual = {(b, p, y): (n, hits) for b, p, y, n, *hits in rows if y is not None}
+    years = [y for _, _, y in annual]
+    windows = []
+    for row in groups:
+        if row["year"] is not None:
+            continue
+        b, p = row["brand"], row["product_type"]
+        total, sums = 0, [0] * len(THEMES)
+        for year in range(max(years), min(years) - 1, -1):
+            if (b, p, year) in annual:
+                n, hits = annual[b, p, year]
+                total += n
+                sums = [x + y for x, y in zip(sums, hits, strict=True)]
+            if total >= minimum:
+                windows.append(group(b, p, year, total, sums))
+    return groups, windows
+
+
+def trends(reviews: Path, predictions: Path, minimum: int) -> list[dict]:
+    return _tables(reviews, predictions, minimum)[0]
 
 
 def _count(value: int) -> int:
@@ -140,12 +160,11 @@ def _public_results(results: dict) -> dict:
     return public
 
 
-def _export_csv(docs: Path, groups: list[dict], results: dict) -> None:
-    # Rewrite both files, including in pending mode, to avoid publishing stale measurements.
-    with (docs / "trends.csv").open("w", newline="", encoding="utf-8") as stream:
+def _write_groups(path: Path, groups: list[dict], year_column: str) -> None:
+    with path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream, lineterminator="\n")
         columns = ("any_complaint", *THEMES)
-        writer.writerow(["brand", "product_type", "year", "reviews", *[
+        writer.writerow(["brand", "product_type", year_column, "reviews", *[
             f"{theme}_{suffix}" for theme in columns for suffix in ("count", "share")
         ]])
         for row in groups:
@@ -154,6 +173,10 @@ def _export_csv(docs: Path, groups: list[dict], results: dict) -> None:
             writer.writerow([row["brand"], row["product_type"], row["year"], n, *[
                 value for count in hits for value in (count, round(count / n, 8))
             ]])
+
+
+def _export_csv(docs: Path, groups: list[dict], results: dict) -> None:
+    _write_groups(docs / "trends.csv", groups, "year")
     with (docs / "scores.csv").open("w", newline="", encoding="utf-8") as stream:
         fields = ["precision", "recall", "f1", "support", "fp", "fn"]
         writer = csv.writer(stream, lineterminator="\n")
@@ -177,11 +200,11 @@ def build(
         raise ValueError("minimum must be positive")
     scores = _public_results(results)
     funnel = {k: _count(counts[k]) for k in STAGES if counts and k in counts}
-    groups = []
+    groups, windows = [], []
     if reviews is not None or predictions is not None:
         if reviews is None or predictions is None or tagger not in scores:
             raise ValueError("Trends need reviews, predictions and a benchmarked tagger")
-        groups = trends(reviews, predictions, minimum)
+        groups, windows = _tables(reviews, predictions, minimum)
         if "english" in funnel and funnel["english"] != groups[0]["n"]:
             raise ValueError("Filtered review count does not match the trend corpus")
     data = {
@@ -193,6 +216,7 @@ def build(
         for asset in ("index.html", "styles.css", "report.js", "mouse.svg"):
             shutil.copyfile(ASSETS / asset, docs / asset)
     _export_csv(docs, groups, scores)
+    _write_groups(docs / "since.csv", windows, "start_year")
     (docs / "data.js").write_text(
         "window.GearSignal = " + json.dumps(data, ensure_ascii=True, allow_nan=False) + ";\n",
         encoding="utf-8",

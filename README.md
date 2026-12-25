@@ -22,10 +22,19 @@ The pipeline scanned **43,886,944 Electronics reviews** and retained **30,096**.
 | Model | Test reviews | Micro F1 | Macro F1 | Exact match | Reviews/min |
 |---|---:|---:|---:|---:|---:|
 | Qwen3 4B · RTX 4060 Laptop | 200 | 0.672 | 0.660 | 38.5% | 145.5 |
+| TF-IDF + logistic regression · CPU | 200 | 0.631 | 0.629 | 24.0% | 35,432.2 |
+
+The student learned from 20,000 Qwen-labeled reviews. It processed this test batch about **243 times faster** than Qwen, with a 0.041 drop in micro F1. This comparison excludes training and the upfront cost of generating those labels.
 
 Qwen identified sensor and click complaints most reliably (F1 0.880, 25 reference positives). It missed 40 of 48 complaints tagged `other` (F1 0.250). The [per-theme table](docs/scores.csv) includes precision, recall, F1, support, false positives and false negatives.
 
 Only completed runs appear above. Full-set charts require one valid prediction per filtered review. The additional Gemini sample is excluded from test F1. Gemini usage and dollar costs are pending a metered run.
+
+### What buyers complained about
+
+Qwen met the processing budget and led on development macro F1 (0.673 vs 0.632), so it tagged the full corpus. It found at least one complaint in **17,368 of 30,096 reviews (57.7%)**. Durability led with 8,205 mentions (27.3%), followed by connectivity (20.4%) and comfort (17.0%).
+
+Among 326 headset reviews from January 2021 through September 2023, durability also led (122 reviews, 37.4%). Sound or microphone issues followed (99, 30.4%), then connectivity (76, 23.3%). These are model estimates and themes overlap.
 
 ## How I built this
 
@@ -90,14 +99,15 @@ gearsignal report --trends
 gearsignal ask "What do headset buyers complain about most since 2021?"
 ```
 
-The last command supports top-complaint questions with one optional brand, device type and year or start year. It binds filters to a read-only DuckDB query over the published aggregates. It declines ranges that could hide suppressed years. Open `docs/index.html` offline or visit Pages. Private diagnostics stay in `runs/`. Load only trusted, locally trained model files.
+The last command supports top-complaint questions with one optional brand, device type and year or start year. It binds filters to a read-only DuckDB query over the published aggregates. When an annual group is hidden, the query uses a [complete date range](docs/since.csv) calculated before applying the 50-review minimum. It declines requests without enough data. Open `docs/index.html` offline or visit Pages. Private diagnostics stay in `runs/`. Load only trusted, locally trained model files.
 
 ## Failure analysis and limitations
 
-Two held-out Qwen errors illustrate why theme-level counts matter. Examples are paraphrased.
+These held-out errors illustrate why theme-level counts matter. Examples are paraphrased.
 
 - **Praise mistaken for a complaint.** A headset owner liked the fit but reported failure after a year. Qwen added comfort to the correct durability tag. It produced 24 extra comfort tags overall.
 - **Defect mistaken for wear.** A buyer objected to paying a premium for a keyboard with a dead key on arrival. Qwen identified the key failure, missed the price objection and added durability despite no history of wear.
+- **Overly specific diagnosis.** A buyer reported a mouse dying after three months. The student added a sensor or button problem without evidence. Qwen correctly limited the label to durability.
 
 Some apparent errors are ambiguous. A buyer described disabling automatic power-off and praised the audio. The reference treated the setup friction as a software complaint while Qwen found no criticism. An independent review of disagreements would help separate labeling noise from model errors. These cases stay out of prompt tuning.
 

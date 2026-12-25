@@ -5,7 +5,7 @@ from xml.etree import ElementTree
 import duckdb
 import pytest
 
-from gearsignal import llm, report
+from gearsignal import ask, llm, report
 from gearsignal.schema import THEMES
 
 
@@ -67,6 +67,27 @@ def test_pending_report_has_no_demo_or_stale_scores(tmp_path):
     assert not data["groups"] and not data["results"]
     assert len((tmp_path / "scores.csv").read_text().splitlines()) == 1
     assert "student" not in (tmp_path / "data.js").read_text()
+    assert len((tmp_path / "since.csv").read_text().splitlines()) == 1
+
+
+def test_window_includes_suppressed_final_year(tmp_path, sample):
+    reviews, predictions = sample
+    with duckdb.connect() as db:
+        db.execute("""COPY (SELECT * FROM (VALUES
+            ('private1','Corsair','headset',2022),
+            ('private2','Corsair','headset',2022),
+            ('private3','Corsair','headset',2023)
+        ) AS r(review_id,brand,product_type,year)) TO ? (FORMAT PARQUET)""", [str(reviews)])
+    report.build(reviews, predictions, benchmark(), "student", 2, tmp_path)
+    trends = tmp_path / "trends.csv"
+    result = ask.answer("Top complaints for headsets since 2022", trends)
+    assert result["reviews"] == 3
+    assert result["themes"][0] == {"theme": "value", "count": 2, "share": 2 / 3}
+    assert ask.answer("Top complaints for headsets in 2022", trends)["reviews"] == 2
+    for period in ("in 2023", "since 2023"):
+        with pytest.raises(ValueError, match="No published group"):
+            ask.answer(f"Top complaints for headsets {period}", trends)
+    assert "private" not in (tmp_path / "since.csv").read_text()
 
 
 @pytest.mark.parametrize("bad", ["missing", "extra", "unknown", "duplicate", "mixed", "null"])

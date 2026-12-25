@@ -42,6 +42,14 @@ The final request fingerprint begins with `44617e82e1a3`. The run locked the sam
 
 All 200 predictions passed validation. The model matched 77 entire theme sets. The [score table](docs/scores.csv) separates extra tags from misses. The benchmark measures agreement with one set of reference decisions. There has been no independent human adjudication.
 
+## Full local run
+
+Qwen generated 20,000 training targets in 7,678 seconds. Training the student on 75,000 TF-IDF features took 8.33 seconds. The student processed the held-out batch in 0.339 seconds and matched 48 of 200 label sets exactly. It produced 48 false positives for value, its largest excess. Both models disagreed with at least one reference theme on the same 113 reviews.
+
+Qwen qualified for the full pass under the fixed selection rule. Its development macro F1 was 0.673, compared with 0.632 for the student. The run reused matching predictions, resumed at 21,894 verified reviews after a pause and finished all 30,096. Recorded inference time totaled 11,580 seconds across the combined predictions, excluding the pause. There were 552 validation retries, 91 clipped inputs and no missing predictions.
+
+The first release check stopped when the headset question spanned a year below the publication threshold. Adding the visible annual rows would have omitted part of the period. The exporter now computes full date ranges before applying the minimum. A regression test verifies that a small year contributes to a valid multi-year total and remains hidden on its own. The 229 trend groups and 480 start-year windows each contain at least 50 reviews. The headset query matches a separate join against the full review and prediction tables (326 reviews, 122 durability mentions).
+
 ## Reproduction notes
 
 The sample seed is 42. Full review text, reference labels, detailed errors, model weights and local run metadata stay outside Git. The public report uses an allowlist of dimensions and numeric metrics. Scores from test fixtures never populate the published report.

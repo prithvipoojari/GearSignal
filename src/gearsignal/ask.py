@@ -89,15 +89,28 @@ def answer(question: str, csv_path: Path) -> dict:
             SELECT * FROM coverage CROSS JOIN picked
         """, {"path": str(csv_path.resolve()), "brand": brand, "product": product,
               "year": year, "since": since}).fetchone()
-    totals, total, annual, duplicates, selected, n, *counts = row
+        totals, total, annual, duplicates, selected, n, *counts = row
+        # Summing the public years can omit a small final year. In that case
+        # use one exact, thresholded window from the same report build.
+        if since and totals and selected < END_YEAR - since + 1 and annual != total:
+            windows = csv_path.with_name("since.csv")
+            if not windows.is_file():
+                raise ValueError("Suppressed years may affect this range. Rebuild the report.")
+            matches, full_n, *full_counts = db.execute(f"""
+                SELECT count(*), sum(reviews::BIGINT), {sums}
+                FROM read_csv(?, header=true, all_varchar=true)
+                WHERE brand IS NOT DISTINCT FROM ? AND product_type IS NOT DISTINCT FROM ?
+                  AND start_year::INT = ?
+            """, [str(windows.resolve()), brand, product, since]).fetchone()
+            if not matches:
+                raise ValueError("No published group. It may be absent or below the reporting threshold.")
+            if matches != 1 or not (n or 0) <= full_n <= total:
+                raise ValueError("Inconsistent multi-year table. Rebuild the report.")
+            n, counts = full_n, full_counts
     if not n or not totals:
         raise ValueError("No published group. It may be absent or below the reporting threshold.")
     if duplicates or totals != 1 or (annual or 0) > total or any(not 0 <= c <= n for c in counts):
         raise ValueError("Inconsistent trend table. Rebuild the report.")
-    # Missing years can be true zeroes only if all annual counts reconcile to the
-    # all-years row. A complete requested window is safe even if earlier years hide.
-    if since and selected < END_YEAR - since + 1 and annual != total:
-        raise ValueError("Suppressed years may affect this range. Try one year or all years.")
     ranked = sorted(zip(COMPLAINTS, counts, strict=True), key=lambda pair: (-pair[1], pair[0]))
     return {
         "brand": brand, "product_type": product, "year": year, "since": since, "reviews": n,
