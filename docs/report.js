@@ -67,9 +67,10 @@
     const gap = audit.differences.qwen_minus_student;
     const [low, high] = gap.micro_f1_95ci;
     const uncertain = low <= 0 && high >= 0;
-    byId("audit-protocol").textContent = "One reviewer labeled " + fmt(count) +
-      " test reviews in a fixed order without seeing the original references or model predictions. " +
-      "The audit excluded " + fmt(practice_excluded) + " practice reviews. No audit labels went into training or tuning.";
+    byId("audit-protocol").textContent = "I independently labeled " + fmt(count) +
+      " held-out reviews without seeing reference labels, predictions or ratings. " +
+      (practice_excluded ? "I excluded " + fmt(practice_excluded) + " practice reviews. " : "") +
+      "The audit used frozen predictions and had no role in training or tuning.";
     byId("full-n").textContent = "All " + fmt(results.qwen.count);
     for (const label of document.querySelectorAll(".subset-n")) label.textContent = "Same " + fmt(count);
     for (const key of ["qwen", "student"]) {
@@ -127,27 +128,9 @@
   const uncertain = hasAudit && showAudit(audit, results);
   byId("minimum").textContent = fmt(minimum);
   if (groups.length) {
-    const all = groups[0];
-    const [top, hits] = Object.entries(all.counts)
-      .filter(([key]) => key !== "no_complaint").sort((a, b) => b[1] - a[1])[0];
-    const speed = results.student?.metrics.reviews_per_minute / results.qwen?.metrics.reviews_per_minute;
-    const summary = [models[tagger] + " flagged " + tags[top].toLowerCase() +
-      " most often, in " + percent(hits / all.n) + " of reviews."];
-    if (speed >= 2 && Number.isFinite(speed)) {
-      summary.push("On the test batch, a CPU classifier trained on Qwen’s labels processed " +
-        speed.toFixed(1) + "× as many reviews per minute as Qwen.");
-    }
-    if (uncertain) summary.push("A blind human audit found no clear winner on F1.");
-    byId("finding").textContent = summary.join(" ");
     byId("status").textContent = counts.products ? fmt(counts.products) + " products · 5 brands · 3 device types"
       : "Full corpus tagged with " + models[tagger];
     byId("status").className = "complete";
-    const stats = byId("overview").children;
-    stats[1].replaceChildren(node("dt", "Any complaint"), node("dd", percent(1 - all.counts.no_complaint / all.n)));
-    if (hasAudit) {
-      stats[2].replaceChildren(node("dt", "Reference test"), node("dd", fmt(results.qwen.count)));
-      stats[3].replaceChildren(node("dt", "Blind human audit"), node("dd", fmt(audit.count)));
-    }
     showActions(groups, tagger, results);
   } else if (available.length) {
     byId("status").textContent = "Benchmark available · Trends pending";
@@ -162,8 +145,21 @@
   } else if (counts.products !== undefined) {
     byId("overview").firstElementChild.replaceChildren(node("dt", "Matched products"), node("dd", fmt(counts.products)));
   }
-  if (available.length && !(hasAudit && groups.length)) {
-    byId("overview").lastElementChild.firstElementChild.textContent = "Held-out reviews";
+  const stats = byId("overview").children;
+  const speed = results.student?.metrics.reviews_per_minute / results.qwen?.metrics.reviews_per_minute;
+  const timed = Number.isFinite(speed) && speed > 0;
+  if (available.length) {
+    stats[1].replaceChildren(node("dt", "Held-out test"), node("dd", fmt(results[available[0]].count)));
+    if (hasAudit) {
+      const {qwen, student} = audit.against_human;
+      byId("finding").textContent = "On " + fmt(audit.count) +
+        " reviews I labeled blind, Qwen3 4B scored " + score(qwen.micro_f1) +
+        " micro F1. A CPU classifier trained on Qwen’s labels scored " + score(student.micro_f1) +
+        "." + (uncertain ? " The audit could not establish a clear winner." : "");
+      stats[2].replaceChildren(node("dt", "Blind human audit"), node("dd", fmt(audit.count)));
+    }
+    stats[3].replaceChildren(node("dt", timed ? "CPU throughput vs Qwen" : "Models tested"),
+      node("dd", timed ? speed.toFixed(1) + "×" : fmt(available.length)));
   }
   for (const [step, name] of Object.entries(stages)) {
     if (counts[step] !== undefined) {
@@ -214,7 +210,9 @@
   }
   if (!available.length) return;
   byId("benchmark").hidden = false;
-  byId("bench-info").textContent = "Each reported classifier was scored on the same 200 held-out reviews.";
+  byId("bench-info").textContent = (timed ? "The CPU classifier processed " + speed.toFixed(1) +
+    "× as many reviews per minute as Qwen on the same 200-review test batch. " : "") +
+    "These scores measure agreement with the full set of reference labels. In the published study, AI agents supplied those labels.";
   if (missing.length) {
     byId("missing").textContent = "No measured results for " + missing.map(k => models[k]).join(" and ") + " in this report.";
   }

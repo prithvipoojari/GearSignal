@@ -1,47 +1,56 @@
 # GearSignal
 
-[Interactive report](https://prithvipoojari.github.io/GearSignal/) · [Human audit](#blind-human-audit) · [Labeling guide](LABELING.md) · [Experiment log](EXPERIMENTS.md) · [Tests](https://github.com/prithvipoojari/GearSignal/actions/workflows/tests.yml)
+[Interactive report](https://prithvipoojari.github.io/GearSignal/) · [Human audit](#blind-human-audit) · [Who labeled the reviews?](#who-labeled-the-reviews) · [Labeling guide](LABELING.md) · [Experiment log](EXPERIMENTS.md) · [Tests](https://github.com/prithvipoojari/GearSignal/actions/workflows/tests.yml)
 
-A gamer can love a mouse and still have to replace it after the wheel breaks. A star rating loses that distinction. I designed GearSignal to find the specific complaints in reviews and to test whether a small CPU classifier can learn them from a local language model.
+**When a team has more feedback than it can read, how reliably can a local LLM tag customer complaints, and what does a faster CPU classifier miss?**
 
-**Durability was the most common complaint Qwen tagged, appearing in 8,205 of 30,096 reviews (27.3%).** Qwen3 4B scored **0.672 micro F1** on 200 held-out reviews. A CPU classifier trained on 20,000 Qwen predictions scored **0.631** at **243.5× the throughput** on that batch. I also labeled **50** of the test reviews blind to check how sensitive the comparison was to the reference labels.
+I designed GearSignal’s development workflow and tests around 30,096 Amazon reviews of gaming keyboards, mice and headsets. I compared Qwen3 4B with a CPU classifier trained on 20,000 of Qwen’s predictions, then independently labeled 50 held-out reviews without seeing either model’s answers.
 
-[![GearSignal report showing gaming peripheral complaint shares and interactive brand and device filters](assets/report.png)](https://prithvipoojari.github.io/GearSignal/)
+| What I measured | Qwen3 4B · GPU | TF-IDF + logistic regression · CPU |
+|---|---:|---:|
+| **Micro F1 against my blind labels** · 50 reviews | **0.604** | **0.511** |
+| Micro F1 against AI reference labels · same 50 | 0.628 | 0.609 |
+| Micro F1 against AI reference labels · all 200 | 0.672 | 0.631 |
+| Inference throughput · 200-review batch | 145.5 reviews/min | 35,432.2 reviews/min |
 
-## Results
+The CPU classifier processed **243.5× as many reviews per minute** on that batch, excluding training and label generation. Qwen agreed more closely with my labels, but the 95% interval for the difference included zero. I’d test the CPU model for sorting a review queue and have people check which complaints it misses.
+
+## Who labeled the reviews?
+
+I designed the split and evaluation protocol. I reserved 100 reviews for development and 200 for held-out testing, stratified by brand, device type and star rating. The [labeling guide](LABELING.md) defines 12 labels and allows multiple complaints per review.
+
+- **Development and test references.** Three AI agents applied the guide to each review’s title, text and device type without seeing the evaluated models’ predictions. One labeled the 100 development reviews. Two others each labeled a different half of the 200-review test set. Each review received one reference annotation. The combined test labels were frozen before Qwen ran on the test set.
+- **Training labels.** Qwen tagged a separate pool of 20,000 reviews to train the CPU classifier, called the student. Neither development nor test reviews entered training.
+- **Human audit.** I practiced on the first 10 test reviews with feedback, then labeled reviews 11–60 blind to the AI references, model predictions and ratings. Only those 50 count toward the audit. They are part of the 200 held-out reviews.
+
+The full benchmark measures agreement with AI annotations. The audit checks how the same predictions compare with one human reader. [See how the reference files were verified.](EXPERIMENTS.md#label-provenance)
+
+## Blind human audit
+
+**Durability illustrates why the audit matters.** Qwen flagged 14 of the 50 reviews for durability. I flagged seven. Only four of Qwen’s 14 flags matched mine (28.6% precision), and it missed three of my seven. I’d inspect the flagged cases before using the trend chart to recommend a hardware change.
+
+Holding the 50 reviews and predictions fixed, switching from AI references to my labels lowered micro F1 by 0.024 for Qwen and 0.098 for the student. The AI references and my labels matched exactly on 30 of 50 reviews (micro F1 0.758). The largest disagreement counts involved `other` (9) and `durability` (7). A single review can contribute to both.
+
+The 95% bootstrap intervals against my labels were **0.503–0.698** for Qwen and **0.418–0.600** for the student. The paired gap was **+0.0929** with a 95% interval of **−0.0001 to +0.1898**. Each of 10,000 resamples drew whole reviews and used the same draw for both models.
+
+All 50 reviews came from the first of the two test batches. They cover 25 of 65 brand × device × rating combinations, and 20 had five stars. The intervals describe variability within that subset and cannot account for reviewer bias or missing combinations. The audit left the prompt, training data, model selection and original benchmark unchanged. [Explore the audit](https://prithvipoojari.github.io/GearSignal/#audit) or [read the experiment details](EXPERIMENTS.md#blind-human-audit).
+
+[![GearSignal report comparing model throughput and agreement with human and AI reference labels](assets/report.png)](https://prithvipoojari.github.io/GearSignal/)
+
+## Held-out benchmark
+
+| Model vs. 200 AI references | Micro F1 | Macro F1 | Exact match | Batch time |
+|---|---:|---:|---:|---:|
+| Qwen3 4B · RTX 4060 Laptop | 0.672 | 0.660 | 38.5% | 82.47 s |
+| TF-IDF + logistic regression · CPU | 0.631 | 0.629 | 24.0% | 0.339 s |
+
+The CPU time includes loading the fitted classifier. Producing the 20,000 training labels took Qwen about 2 hours 8 minutes, and fitting the student took 8.33 seconds. The throughput ratio describes inference on one batch. It cannot establish dollar savings.
+
+Qwen’s highest F1 against the AI references was for sensor and click complaints (0.880, 25 reference positives). It missed 40 of 48 complaints tagged `other` (F1 0.250). The [per-theme table](docs/scores.csv) includes precision, recall, F1, support, false positives and false negatives. The optional Gemini runner has no measured results or cost estimate in this release.
+
+## Gaming peripherals as a case study
 
 DuckDB scanned **43,886,944 Electronics reviews**. The filtered set covers 287 products across five brands and three device types. In [the report](https://prithvipoojari.github.io/GearSignal/#trends), select a brand and device to compare complaint shares over time.
-
-### Held-out benchmark
-
-| Model | Test reviews | Micro F1 | Macro F1 | Exact match | Reviews/min |
-|---|---:|---:|---:|---:|---:|
-| Qwen3 4B · RTX 4060 Laptop | 200 | 0.672 | 0.660 | 38.5% | 145.5 |
-| TF-IDF + logistic regression · CPU | 200 | 0.631 | 0.629 | 24.0% | 35,432.2 |
-
-The student took 0.339 seconds on CPU, including loading the model. Qwen took 82.47 seconds on the GPU. The speed ratio applies to this batch and excludes the upfront cost of generating training labels and fitting the student. The student gave up 0.041 micro F1 against the original reference labels.
-
-Qwen identified sensor and click complaints most reliably (F1 0.880, 25 reference positives). It missed 40 of 48 complaints tagged `other` (F1 0.250). The [per-theme table](docs/scores.csv) includes precision, recall, F1, support, false positives and false negatives.
-
-The optional Gemini runner has no measured results or cost estimate in this release.
-
-### Blind human audit
-
-I used the first 10 test reviews for practice with feedback, then labeled reviews 11–60 without seeing predictions, star ratings or the reference decisions. The audit rescored frozen predictions. It left the prompt, training data, trend selection and original benchmark unchanged.
-
-| Micro F1 against | Reviews | Qwen3 4B | CPU student |
-|---|---:|---:|---:|
-| Original references, full test | 200 | 0.672 | 0.631 |
-| Original references, audited subset | 50 | 0.628 | 0.609 |
-| My blind labels, same subset | 50 | 0.604 | 0.511 |
-
-Holding the 50 reviews fixed, the student’s score dropped by 0.098 when the labels changed. Qwen’s dropped by 0.024. The original references and my labels matched exactly on 30 of 50 reviews (micro F1 0.758). The largest disagreement counts involved `other` (9) and `durability` (7). A single review can contribute to both.
-
-The 95% bootstrap intervals against my labels were **0.503–0.698** for Qwen and **0.418–0.600** for the student. The paired gap was **+0.0929** with a 95% interval of **−0.0001 to +0.1898**. That interval includes zero, so the audit leaves the size and direction of the advantage uncertain. Each of 10,000 resamples drew whole reviews and used the same draw for both models.
-
-This is one reviewer’s check on a fixed subset of the original test set. It covers 25 of 65 brand × device × rating combinations, with 20 five-star reviews. The intervals describe variability within that subset and cannot account for reviewer bias or missing combinations. See the [audit chart](https://prithvipoojari.github.io/GearSignal/#audit) and [experiment details](EXPERIMENTS.md#blind-human-audit).
-
-### What buyers complained about
 
 Qwen met the processing budget and led on development macro F1 (0.673 vs 0.632), so it tagged the full corpus. It found at least one complaint in **17,368 of 30,096 reviews (57.7%)**. Durability led with 8,205 mentions (27.3%), followed by connectivity (20.4%) and comfort (17.0%).
 
@@ -51,15 +60,15 @@ Among 326 headset reviews from January 2021 through September 2023, durability a
 
 | Decision | Evidence | Proposed next check |
 |---|---|---|
-| Where to investigate wear | Qwen flagged durability in 37.4% of headset reviews from 2021 through September 2023. Its durability precision on the full test was 65.9%. | Read a sample by model and time to failure. Separate defects on arrival from wear before comparing with warranty data. |
+| Where to investigate wear | Qwen flagged durability in 37.4% of headset reviews from 2021 through September 2023. My audit found several disputed durability tags across devices. | Read a sample by model and time to failure. Separate defects on arrival from wear before comparing with warranty data. |
 | Which connection problems to reproduce | 739 reviews in the full corpus mentioned both connectivity and software according to Qwen. | Check whether those reviews describe the same incident. Reproduce pairing, wake and profile changes across firmware versions. |
-| Where to try CPU triage | The student caught 33 of 35 sound or mic complaints and added 10 false positives on the test set. | Pilot a queue of suggested cases for human review. Sample unflagged reviews too, and track missed complaints and review time. |
+| Where to try CPU triage | The student matched 33 of 35 sound or mic tags in the AI test references and added 10 extra. | Pilot a queue of suggested cases for human review. Sample unflagged reviews too, and track missed complaints and review time. |
 
 ## How I built this
 
-I chose gaming keyboards, mice and headsets because I wanted the labels to distinguish switch chatter from tracking problems. Qwen supplies local predictions and training targets. A TF-IDF student tests how much of the teacher's behavior a laptop CPU can reproduce. The optional Gemini runner supports a capped external comparison.
+I chose gaming keyboards, mice and headsets because a positive review can still describe a broken scroll wheel or a dropped connection. I designed the tests to measure how well each model identifies specific complaints and how quickly it processes the same reviews.
 
-![DuckDB filters Electronics reviews into Parquet. Separate splits support development, student training and evaluation. The development winner tags the full corpus for aggregate reporting.](assets/architecture.svg)
+![DuckDB filters Electronics reviews into Parquet. The student trains on Qwen labels. AI agents supplied development and test references, and a human audited 50 test reviews.](assets/architecture.svg)
 
 The implementation uses Python, DuckDB, Parquet, Pydantic and scikit-learn. The project separates source reviews, reference labels, model output and public aggregates. The [log](EXPERIMENTS.md) records what changed and why. The fixed [guide](LABELING.md) gives the rules for the 12 labels.
 
@@ -84,7 +93,7 @@ The metadata pass matched 287 parent products from 1,610,012 listings. Thirteen 
 
 ### Experiment protocol
 
-- **Reference labels** use the title, body and device type. A review can have multiple themes. `no_complaint` is exclusive. The 200-review benchmark measures agreement with the original references. The separate 50-review audit measures agreement with one human reviewer.
+- **Labeling rules** allow multiple complaint themes. The `no_complaint` label must stand alone. The same guide applies to the AI references and my blind review.
 - **Qwen3 4B** runs via Ollama with thinking disabled, temperature zero, an 8,192-token context and a 128-token output cap. **Gemini 3.5 Flash-Lite** runs via the REST API on the test and extra splits only. The models receive the same initial instructions. Long inputs preserve both ends. Pydantic rejects empty arrays, duplicates, unknown themes and conflicting labels. If Qwen returns an invalid label list, a single retry requests a Boolean for each complaint. All false maps to `no_complaint`. A second failure stops the run.
 - **The student** fits L2-normalized unigram and bigram TF-IDF on the training pool only, with a 75,000-feature ceiling and a minimum document frequency of two. Eleven class-balanced binary logistic regressions use a fixed probability cutoff above 0.5. An empty set becomes `no_complaint`. A constant predictor handles any class missing positive or negative examples.
 - **Holdout controls** verify split hashes and disjointness. The first training or test run locks the prompt, guide, student code and split fingerprints. Only development results inform prompt work and trend selection. The scoring code requires an exact ID match and freezes the test references on first scoring.
@@ -118,7 +127,7 @@ gearsignal download
 gearsignal prepare
 ```
 
-The preparation command writes `data/splits/{dev,test,train,extra}.jsonl`, a hash manifest and `strata.csv`. Existing samples are protected. Use the guide to create your own references with the commands below. The annotation tool saves only local review hashes and themes.
+The preparation command writes `data/splits/{dev,test,train,extra}.jsonl`, a hash manifest and `strata.csv`. Existing samples are protected. The commands below let a human create new references for a separate run. The published benchmark used the AI annotations [described above](#who-labeled-the-reviews). The annotation tool saves only local review hashes and themes.
 
 ```powershell
 python -m gearsignal.annotate data/splits/dev.jsonl data/reference/dev.jsonl
@@ -159,7 +168,7 @@ gearsignal report --trends --offline
 
 ## Failure analysis and limitations
 
-These held-out errors illustrate why theme-level counts matter. Examples are paraphrased.
+These paraphrased cases show disagreements with the AI test references. A disagreement can reflect a model error or an ambiguous reference decision.
 
 - **Praise mistaken for a complaint.** A headset owner liked the fit but reported failure after a year. Qwen added comfort to the correct durability tag. It produced 24 extra comfort tags overall.
 - **Defect mistaken for wear.** A buyer objected to paying a premium for a keyboard with a dead key on arrival. Qwen identified the key failure, missed the price objection and added durability despite no history of wear.

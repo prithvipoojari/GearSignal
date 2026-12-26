@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Explore complaints about gaming keyboards, mice and headsets, compare two local classifiers and check their predictions against a blind human audit.">
-  <title>GearSignal · Gaming peripheral reviews</title>
+  <meta name="description" content="How reliably can AI tag customer complaints? Compare Qwen3 4B and a CPU classifier on gaming gear reviews, with a blind human audit and measured inference speed.">
+  <title>GearSignal · Evaluating automated complaint tagging</title>
   <link rel="stylesheet" href="styles.css">
   <script src="data.js" defer></script>
   <script src="report.js" defer></script>
@@ -18,16 +18,16 @@
     </svg>GearSignal
   </a>
   <nav aria-label="Report">
-    <a href="#trends">Trends</a><a href="#models">Models</a>
-    <a href="#audit" id="audit-nav" hidden>Human audit</a><a href="#method">Method</a>
+    <a href="#audit" id="audit-nav" hidden>Human audit</a><a href="#models">Models</a>
+    <a href="#trends">Trends</a><a href="#method">Method</a>
   </nav>
 </header>
 <main id="main">
   <div class="hero">
     <div>
-      <div class="kicker">Amazon Reviews 2023 &nbsp; / &nbsp; Electronics</div>
-      <h1>What goes wrong<br>with <em>gaming gear?</em></h1>
-      <p id="finding">Which problems do buyers mention most in gaming keyboard, mouse and headset reviews? How reliably can a classifier find them?</p>
+      <div class="kicker">Customer feedback &nbsp; / &nbsp; Gaming peripherals</div>
+      <h1>How well can AI tag<br><em>buyer complaints?</em></h1>
+      <p id="finding">Can a CPU classifier trained on a local language model’s labels sort gaming gear reviews faster and still catch the complaints a person would flag?</p>
       <div class="hero-links">
         <div id="status" role="status">Analysis pending</div>
         <a href="#audit" id="audit-link" hidden>See the blind audit ↓</a>
@@ -42,9 +42,76 @@
     <div><dt>Theme labels</dt><dd>12</dd></div>
     <div><dt>Test set target</dt><dd>200</dd></div>
   </dl>
+  <section id="audit" hidden aria-labelledby="audit-title">
+    <div class="kicker">Blind human audit</div>
+    <h2 id="audit-title">What changed when I labeled the same reviews?</h2>
+    <p>I designed the development workflow and tests. In the published study, three AI agents applied the <a href="https://github.com/prithvipoojari/GearSignal/blob/main/LABELING.md">labeling guide</a> without seeing model predictions. One supplied the 100 development references. Two others each labeled half of the 200 test reviews.</p>
+    <p id="audit-protocol"></p>
+    <table class="audit-table" aria-describedby="audit-comparison">
+      <thead><tr>
+        <th scope="col">Micro F1</th>
+        <th scope="col">Reference<span id="full-n"></span></th>
+        <th scope="col">Reference<span class="subset-n"></span></th>
+        <th scope="col">Human<span class="subset-n"></span></th>
+      </tr></thead>
+      <tbody id="audit-scores"></tbody>
+    </table>
+    <p class="note" id="audit-comparison">The two rightmost columns use identical reviews and predictions. Only the labels used for scoring change. Higher micro F1 means closer agreement with those labels.</p>
+    <div class="audit-body">
+      <figure aria-labelledby="ci-title">
+        <h3 id="ci-title">Micro F1 against human labels</h3>
+        <figcaption class="note">Dots show the scores. Lines show 95% confidence intervals.</figcaption>
+        <div id="intervals"></div>
+        <div class="axis" aria-hidden="true"><span>0</span><span>0.25</span><span>0.50</span><span>0.75</span><span>1</span></div>
+      </figure>
+      <aside class="gap" aria-labelledby="gap-title">
+        <h3 id="gap-title">Qwen minus student</h3>
+        <strong id="gap-estimate"></strong>
+        <div id="gap-bounds"></div>
+        <p class="note" id="gap-meaning"></p>
+      </aside>
+    </div>
+    <p id="agreement"></p>
+    <p>All 50 reviews in my audit came from the first test batch. Qwen flagged 14 for durability. I flagged seven, and we agreed on four positives. That’s why I’d check individual cases before using the trend chart to recommend a hardware change.</p>
+    <p class="note" id="resampling"></p>
+    <p><a href="https://github.com/prithvipoojari/GearSignal/blob/main/EXPERIMENTS.md#label-provenance">How the labels were assigned and checked ↗</a></p>
+  </section>
+  <section id="models">
+    <div class="kicker">Benchmark</div>
+    <h2>How do speed and agreement compare?</h2>
+    <p id="bench-info">The benchmark requires predictions for all 200 held-out reviews before reporting a model's scores.</p>
+    <div id="benchmark" hidden>
+      <div class="scroll" tabindex="0" role="region" aria-label="Model benchmark">
+        <table>
+          <thead><tr><th>Classifier</th><th>Micro F1</th><th>Macro F1</th><th>Reviews / min</th><th>API cost / 10k</th></tr></thead>
+          <tbody id="comparison"></tbody>
+        </table>
+      </div>
+      <p class="note">Micro F1 pools all decisions. Macro F1 weights each label equally, including “No complaint.” Undefined scores count as zero. Speed measures inference on the test batch and excludes training and the work of generating training labels. Local runs exclude hardware and electricity costs.</p>
+      <details>
+        <summary>Model versions, throughput and token usage</summary>
+        <div id="usage"></div>
+      </details>
+      <div class="row"><h3>Agreement with reference labels by theme</h3><select id="model" aria-label="Classifier for theme scores"></select></div>
+      <div class="scroll" tabindex="0" role="region" aria-label="Theme scores">
+        <table>
+          <thead><tr><th>Theme</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th><th>Extra</th><th>Missed</th></tr></thead>
+          <tbody id="scores"></tbody>
+        </table>
+      </div>
+      <p class="note">Support counts reviews with the reference label. Extra tags are false positives and missed tags are false negatives. Rare themes have less reliable scores.</p>
+      <a class="download" download href="scores.csv">Download theme scores (CSV) ↓</a>
+    </div>
+    <p class="note" id="missing"></p>
+    <div class="models">
+      <article><span>Local LLM</span><h3>Qwen3 4B</h3><p>Runs through Ollama and supplies training labels for the smaller model.</p></article>
+      <article><span>Cloud LLM</span><h3>Gemini</h3><p>Uses a capped sample. Token usage and published API prices determine the estimated cost.</p></article>
+      <article><span>Local classifier</span><h3>TF-IDF student</h3><p>Uses logistic regression on word features to learn from Qwen's labels and run on a CPU.</p></article>
+    </div>
+  </section>
   <section id="trends">
     <div class="kicker">Review trends</div>
-    <h2>Complaint share</h2>
+    <h2>Which complaints did the model flag?</h2>
     <p id="trend-info">Trends will appear after a benchmarked classifier tags every eligible review.</p>
     <div id="filters" hidden>
       <div class="controls">
@@ -86,70 +153,6 @@
       </dl>
     </details>
   </section>
-  <section id="models">
-    <div class="kicker">Benchmark</div>
-    <h2>How well do the models agree with the reference labels?</h2>
-    <p id="bench-info">The benchmark requires predictions for all 200 held-out reviews before reporting a model's scores.</p>
-    <div id="benchmark" hidden>
-      <div class="scroll" tabindex="0" role="region" aria-label="Model benchmark">
-        <table>
-          <thead><tr><th>Classifier</th><th>Micro F1</th><th>Macro F1</th><th>Reviews / min</th><th>API cost / 10k</th></tr></thead>
-          <tbody id="comparison"></tbody>
-        </table>
-      </div>
-      <p class="note">Micro F1 pools all decisions. Macro F1 weights each label equally, including “No complaint.” Undefined scores count as zero. Speed measures inference on the test batch and excludes training and the work of generating training labels. Local runs exclude hardware and electricity costs.</p>
-      <details>
-        <summary>Model versions, throughput and token usage</summary>
-        <div id="usage"></div>
-      </details>
-      <div class="row"><h3>Scores by theme</h3><select id="model" aria-label="Classifier for theme scores"></select></div>
-      <div class="scroll" tabindex="0" role="region" aria-label="Theme scores">
-        <table>
-          <thead><tr><th>Theme</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th><th>Extra</th><th>Missed</th></tr></thead>
-          <tbody id="scores"></tbody>
-        </table>
-      </div>
-      <p class="note">Support counts reviews with the reference label. Extra tags are false positives and missed tags are false negatives. Rare themes have less reliable scores.</p>
-      <a class="download" download href="scores.csv">Download theme scores (CSV) ↓</a>
-    </div>
-    <p class="note" id="missing"></p>
-    <div class="models">
-      <article><span>Local LLM</span><h3>Qwen3 4B</h3><p>Runs through Ollama and supplies training labels for the smaller model.</p></article>
-      <article><span>Cloud LLM</span><h3>Gemini</h3><p>Uses a capped sample. Token usage and published API prices determine the estimated cost.</p></article>
-      <article><span>Local classifier</span><h3>TF-IDF student</h3><p>Uses logistic regression on word features to learn from Qwen's labels and run on a CPU.</p></article>
-    </div>
-  </section>
-  <section id="audit" hidden aria-labelledby="audit-title">
-    <div class="kicker">Blind human audit</div>
-    <h2 id="audit-title">How much do the labels change the scores?</h2>
-    <p id="audit-protocol"></p>
-    <table class="audit-table" aria-describedby="audit-comparison">
-      <thead><tr>
-        <th scope="col">Micro F1</th>
-        <th scope="col">Reference<span id="full-n"></span></th>
-        <th scope="col">Reference<span class="subset-n"></span></th>
-        <th scope="col">Manual<span class="subset-n"></span></th>
-      </tr></thead>
-      <tbody id="audit-scores"></tbody>
-    </table>
-    <p class="note" id="audit-comparison">The last two columns use the same reviews and the same predictions. Only the labels used for scoring change.</p>
-    <div class="audit-body">
-      <figure aria-labelledby="ci-title">
-        <h3 id="ci-title">Micro F1 against manual labels</h3>
-        <figcaption class="note">Dots show the scores. Lines show 95% confidence intervals.</figcaption>
-        <div id="intervals"></div>
-        <div class="axis" aria-hidden="true"><span>0</span><span>0.25</span><span>0.50</span><span>0.75</span><span>1</span></div>
-      </figure>
-      <aside class="gap" aria-labelledby="gap-title">
-        <h3 id="gap-title">Qwen minus student</h3>
-        <strong id="gap-estimate"></strong>
-        <div id="gap-bounds"></div>
-        <p class="note" id="gap-meaning"></p>
-      </aside>
-    </div>
-    <p id="agreement"></p>
-    <p class="note" id="resampling"></p>
-  </section>
   <section id="actions" hidden aria-labelledby="actions-title">
     <div class="kicker">Next experiments</div>
     <h2 id="actions-title">What should a product team test?</h2>
@@ -167,7 +170,7 @@
       <article>
         <h3>Scope and sampling</h3>
         <p>The study covers gaming keyboards, mice and headsets from Corsair, Logitech, Razer, SteelSeries and HyperX. DuckDB joins Electronics reviews to matching products by parent ASIN. Filters remove duplicates, very short reviews and reviews classified as non-English.</p>
-        <p>The 300-review sampling plan balances brand, product type and star rating. It reserves 100 reviews for development and 200 for the held-out benchmark. Both splits stay out of student training.</p>
+        <p>I designed the split to balance brand, device type and star rating. I reserved 100 reviews for prompt development and model selection and 200 for testing. Qwen labeled a separate 20,000 reviews to train the CPU classifier.</p>
       </article>
       <article>
         <h3>How to read the results</h3>

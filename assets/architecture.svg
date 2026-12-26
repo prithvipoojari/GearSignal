@@ -6,8 +6,9 @@
     Qwen labels 20,000 reviews for training a TF-IDF and logistic regression classifier.
     Qwen is selected for its macro F1 on 100 development reviews and a projected
     runtime within eight hours.
-    Both models are scored against the original reference labels on 200 held-out reviews.
-    A separate audit uses 50 blind human reviews from those same 200 cases.
+    AI agents applied the labeling guide to the development and test reviews.
+    Both models are scored against those AI references on 200 held-out reviews.
+    The study designer independently labeled 50 of those same test reviews blind.
     Qwen tags the full corpus. The report shows complaint shares by brand, device and year
     for groups with at least 50 reviews.</desc>
   <defs>
@@ -87,10 +88,10 @@
   <text x="96" y="486" class="count">200</text>
   <text x="96" y="514" class="caption">Held-out test</text>
   <text x="274" y="480">Score both models against</text>
-  <text x="274" y="510" class="note">original reference labels</text>
+  <text x="274" y="510" class="note">AI reference labels</text>
   <path d="M107 530V551H139m-6-6 6 6-6 6" fill="none" stroke="#78ddda" stroke-width="2.5"
         stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="154" y="559"><tspan fill="#78ddda" font-weight="700">50 blind human reviews</tspan> from this test set</text>
+  <text x="154" y="559"><tspan fill="#78ddda" font-weight="700">Blind human audit</tspan> of 50 test reviews</text>
 
   <text x="96" y="639" class="heading">Qwen tags all <tspan class="lime">30,096</tspan> reviews</text>
   <text x="96" y="677" class="note">Complaint shares by brand, device and year</text>

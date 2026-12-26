@@ -1,5 +1,22 @@
 # Experiment log
 
+I designed GearSignal’s development workflow and tests to measure how well automated complaint tags match a person’s judgments and how much inference time a CPU classifier can save. Gaming peripheral reviews provide the test case.
+
+## Label provenance
+
+I reserved 100 reviews for development and 200 for held-out testing. The [guide](LABELING.md) defines the same multi-label task for the original AI annotations and my blind audit.
+
+| Purpose | Who assigned the labels | How they were used |
+|---|---|---|
+| 100 development reviews | One AI agent | Check prompts and select a local model using development macro F1 and a time budget. |
+| 200 held-out reviews | Two other AI agents, one for reviews 1–100 and one for 101–200 | Score both models against one reference annotation per review. |
+| 20,000 separate training reviews | Qwen3 4B | Train the TF-IDF and logistic regression student. |
+| 50 reviews from the first test batch | I labeled reviews 11–60 blind after 10 practice reviews with feedback. | Rescore both models and the original AI references against my decisions. |
+
+The agents read the title, review body and device type and applied the guide case by case without seeing the evaluated models’ predictions. Validation checked label syntax and allowed combinations. Each agent worked on a different batch, so the study has no independent second AI annotation of the same review.
+
+The two 100-row batches, concatenated in test order, match the 200 reference decisions used for scoring. The review order matches the held-out split, and the reference file matches the fingerprint frozen before Qwen test inference.
+
 ## Acceptance criteria
 
 | Stage | Evidence needed |
@@ -28,6 +45,7 @@
 | The original benchmark could not distinguish ambiguity in the reference decisions from errors by a model. | Collect a separate blind assessment, exclude practice cases and compare both label sets on identical reviews. | The reference and manual labels agree exactly on 30 of 50 reviews. Preserve both sets. |
 | The two point estimates suggested a lead for Qwen, but 50 reviews leave substantial uncertainty. | Bootstrap whole reviews in pairs so that theme combinations and model comparisons stay intact. | The 95% interval for the difference includes zero. |
 | Refreshing the report could start inference or include outdated audit scores. | Add offline regeneration from complete cached predictions. Recompute the audit and check it against the saved summary and label lock before export. | The offline build reproduced 229 trend groups, 480 start-year windows and all original benchmark scores. |
+| The original write-up left the source of the reference labels unclear. | Separate my experimental design and manual audit from the AI reference annotations and Qwen training targets. | The published scores, predictions and label locks are unchanged. |
 
 ## Measured development run
 
@@ -43,17 +61,17 @@ The final request fingerprint begins with `44617e82e1a3`. The run locked the sam
 |---|---:|---:|---:|---:|---:|---:|
 | Qwen3 4B · test | 200 | 82.47 | 120,730 | 4,248 | 4 | 1 |
 
-All 200 predictions passed validation. The model matched 77 entire theme sets. The [score table](docs/scores.csv) separates extra tags from misses. The benchmark measures agreement with the original references. The subsequent audit leaves those decisions frozen.
+All 200 predictions passed validation. The model matched 77 entire theme sets. The [score table](docs/scores.csv) separates extra tags from misses. The benchmark measures agreement with the AI references. The subsequent audit leaves those decisions frozen.
 
 ## Blind human audit
 
-One reviewer practiced with feedback on cases 1–10, then assigned labels to cases 11–60 in the fixed test order. The scoring script excludes practice IDs and checks that the remaining labels stay unchanged across runs. The labeling screen shows title, body and device type. It hides ratings, predictions and reference decisions. No test cases were used for prompt work or model selection.
+I was the sole human reviewer. The scoring script excludes practice cases and checks that the remaining labels stay unchanged across runs. The labeling screen shows title, body and device type. It hides ratings, predictions and reference decisions. No test cases were used for prompt work or model selection.
 
-The audit covers all five brands, all three device types and 25 of 65 observed brand × device × rating combinations. The one- through five-star counts were 9, 6, 7, 8 and 20. The fixed ordering uses the same seeded hash used to select within strata. This subset may differ substantially from the full test and the review population.
+The audit covers all five brands, all three device types and 25 of 65 observed brand × device × rating combinations. The one- through five-star counts were 9, 6, 7, 8 and 20. The fixed ordering uses the same seeded hash used to select within strata. The subset may differ substantially from the full test and the review population. It does not check the second agent’s test batch.
 
 | Compared against one reviewer | Micro F1 | 95% interval | Macro F1 | Complete matches | Labels per review |
 |---|---:|---:|---:|---:|---:|
-| Original reference | 0.758 | 0.675–0.837 | 0.740 | 30/50 | 1.66 |
+| AI reference labels | 0.758 | 0.675–0.837 | 0.740 | 30/50 | 1.66 |
 | Qwen3 4B | 0.604 | 0.503–0.698 | 0.551 | 20/50 | 1.78 |
 | TF-IDF + logistic regression | 0.511 | 0.418–0.600 | 0.484 | 14/50 | 2.28 |
 
@@ -62,6 +80,15 @@ The reviewer assigned 1.40 labels per review. In the same 50 reviews, scoring ag
 Each of 10,000 paired bootstrap draws (seed 42) samples 50 reviews with replacement. All labels stay together within a review. Each draw recomputes micro F1 from pooled TP, FP and FN counts for each model, then subtracts the student score from Qwen’s. The central 95% interval for the observed gap of +0.0929 runs from −0.0001 to +0.1898. The sample leaves the ordering uncertain. The intervals capture variation in the sampled reviews and omit uncertainty between reviewers.
 
 An independent scikit-learn check reproduced micro F1, macro F1 and exact match for each comparison. A review-level comparison found 20 differences between human and reference label sets. The `other` label differed in nine and `durability` in seven. Multiple themes can differ in a single case. No disagreements were used to revise the frozen scores.
+
+### Durability in the same 50 reviews
+
+| Compared with my seven durability tags | Flagged | Both flagged | Extra | Missed | Precision |
+|---|---:|---:|---:|---:|---:|
+| AI reference labels | 10 | 5 | 5 | 2 | 50.0% |
+| Qwen3 4B | 14 | 4 | 10 | 3 | 28.6% |
+
+The seven differences between the AI references and my labels are distinct from the 13 differences between Qwen and my labels. Applying the audit precision to all 30,096 reviews would assume this small, uneven subset represents the full corpus.
 
 ## Full local run
 
