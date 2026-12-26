@@ -7,7 +7,9 @@ from pathlib import Path
 from .schema import THEMES, Labels
 
 
-def read_labels(path: Path, *, max_records: int = 20_000) -> dict[str, frozenset[str]]:
+def read_labels(
+    path: Path, *, max_records: int = 20_000, labels_only: bool = False
+) -> dict[str, frozenset[str]]:
     """Read reference labels or predictions, discarding optional run diagnostics."""
     labels = {}
     with path.open(encoding="utf-8-sig") as rows:
@@ -17,6 +19,8 @@ def read_labels(path: Path, *, max_records: int = 20_000) -> dict[str, frozenset
                 raise ValueError(f"{path.name} exceeds the limit of {max_records} records")
             try:
                 row = json.loads(line)
+                if labels_only and set(row) != {"review_id", "themes"}:
+                    raise ValueError
                 review_id = row["review_id"]
                 themes = Labels(themes=row["themes"]).themes
             except (KeyError, TypeError, ValueError):
@@ -47,20 +51,12 @@ def _scores(tp: int, fp: int, fn: int) -> dict:
     }
 
 
-def evaluate(
-    gold: Path,
-    predictions: Path,
-    *,
-    expected_count: int = 200,
-    errors: Path | None = None,
-) -> dict:
-    """Require a complete paired split. Macro averages all themes including
-    no_complaint. Undefined scores are zero. Optional error rows are private.
+def compare(
+    truth: dict[str, frozenset[str]], guesses: dict[str, frozenset[str]]
+) -> tuple[dict, list[dict]]:
+    """Score labels for the same reviews. Macro averages all themes including
+    no_complaint. Undefined scores are zero. Returns scores and private mistakes.
     """
-    truth = read_labels(gold, max_records=expected_count)
-    if len(truth) != expected_count:
-        raise ValueError(f"Expected {expected_count} reference rows, got {len(truth)}")
-    guesses = read_labels(predictions, max_records=expected_count)
     if truth.keys() != guesses.keys():
         missing = len(truth.keys() - guesses.keys())
         extra = len(guesses.keys() - truth.keys())
@@ -81,11 +77,6 @@ def evaluate(
                 "missed": sorted(actual - predicted),
                 "extra": sorted(predicted - actual),
             })
-    if errors is not None:
-        if errors.resolve() in {gold.resolve(), predictions.resolve()}:
-            raise ValueError("Error output must be separate from scoring inputs")
-        errors.parent.mkdir(parents=True, exist_ok=True)
-        errors.write_text("".join(json.dumps(row) + "\n" for row in mistakes), encoding="utf-8")
 
     per_theme = {theme: _scores(tp[theme], fp[theme], fn[theme]) for theme in THEMES}
     micro = _scores(tp.total(), fp.total(), fn.total())
@@ -96,4 +87,25 @@ def evaluate(
         "exact_match": (len(truth) - len(mistakes)) / len(truth),
         "error_count": len(mistakes),
         "per_theme": per_theme,
-    }
+    }, mistakes
+
+
+def evaluate(
+    gold: Path,
+    predictions: Path,
+    *,
+    expected_count: int = 200,
+    errors: Path | None = None,
+) -> dict:
+    """Require a complete paired split. Optional error rows are private."""
+    truth = read_labels(gold, max_records=expected_count)
+    if len(truth) != expected_count:
+        raise ValueError(f"Expected {expected_count} reference rows, got {len(truth)}")
+    guesses = read_labels(predictions, max_records=expected_count)
+    scores, mistakes = compare(truth, guesses)
+    if errors is not None:
+        if errors.resolve() in {gold.resolve(), predictions.resolve()}:
+            raise ValueError("Error output must be separate from scoring inputs")
+        errors.parent.mkdir(parents=True, exist_ok=True)
+        errors.write_text("".join(json.dumps(row) + "\n" for row in mistakes), encoding="utf-8")
+    return scores

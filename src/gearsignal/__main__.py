@@ -20,7 +20,14 @@ def main():
     tag.add_argument("--rpm", type=float)
     commands.add_parser("fit")
     commands.add_parser("score").add_argument("split", choices=["dev", "test"])
-    commands.add_parser("report").add_argument("--trends", action="store_true")
+    commands.add_parser("audit", help="Score test outputs against blind hand labels").add_argument(
+        "--manual", type=Path, help="Directory with test.jsonl and optional calibration.json")
+    report_cmd = commands.add_parser("report")
+    report_cmd.add_argument("--trends", action="store_true")
+    report_cmd.add_argument("--offline", action="store_true",
+                            help="Require cached results and existing locks. No inference or run writes.")
+    report_cmd.add_argument("--manual", type=Path,
+                            help="Directory used for a saved audit (defaults to data/manual)")
     commands.add_parser("local", help="Run all frozen local experiments, score and generate the site")
     commands.add_parser("ask").add_argument("question")
     args = parser.parse_args()
@@ -55,6 +62,8 @@ def main():
             result = exp.tag(args.provider, args.split, args.rpm)
         elif cmd == "score":
             result = exp.score(args.split)
+        elif cmd == "audit":
+            result = exp.audit(args.manual or root / "manual")
         elif cmd == "fit":
             result = exp.fit()
         else:
@@ -63,9 +72,11 @@ def main():
                     print(f"Running Qwen on {split}", flush=True)
                     print(json.dumps(exp.tag("qwen", split)), flush=True)
                 print(json.dumps(exp.fit()), flush=True)
-            page = exp.publish(trends=cmd == "local" or args.trends)
+                page = exp.publish(trends=True)
+            else:
+                page = exp.publish(trends=args.trends, offline=args.offline, manual=args.manual)
             result = {"models": list(page["results"]), "trend_groups": len(page["groups"]),
-                      "tagger": page["tagger"]}
+                      "tagger": page["tagger"], "audited_reviews": page.get("audit", {}).get("count")}
     print(json.dumps(result, indent=2))
 
 

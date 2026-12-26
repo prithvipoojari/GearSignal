@@ -136,3 +136,64 @@ def test_publishes_metered_llm_fields_only(tmp_path):
     results["gemini"]["metrics"]["price_source"] = "https://example.org/private"
     with pytest.raises(ValueError, match="pricing URL"):
         report.build(None, None, results, None, 50, tmp_path)
+
+
+def audited_benchmark():
+    results = benchmark()
+    qwen = results["qwen"] = benchmark()["student"]
+    qwen["metrics"].update(model=llm.MODELS["qwen"], input_tokens=30, output_tokens=20)
+    models = ("student", "qwen", "reference")
+    rows = {
+        k: {"count": 50, "micro_f1": .6 if k == "qwen" else .7, "macro_f1": .4,
+            "exact_match": .3, "micro_f1_95ci": [.4, .9], "examples": ["private-quote"]}
+        for k in models
+    }
+    raw = {
+        "count": 50, "practice_excluded": 10, "seed": 42, "resamples": 10000,
+        "against_human": {**rows, "debug": "private"},
+        "against_reference": rows,
+        "differences": {"qwen_minus_student": {
+            "micro_f1": -.1, "micro_f1_95ci": [-.23, .04], "review_id": "private",
+        }},
+        "labels_per_review": {"human": 1.2, **dict.fromkeys(models, 1.4), "user": "private"},
+        "sha256": "private", "theme_counts": {"private": 2},
+    }
+    return results, raw
+
+
+def test_audit_publishes_only_numeric_fields_and_clears_when_absent(tmp_path):
+    results, raw = audited_benchmark()
+    public = report.build(None, None, results, None, 50, tmp_path, audit=raw)["audit"]
+    assert public["count"] == 50
+    assert public["practice_excluded"] == 10
+    assert set(public["against_human"]) == {"qwen", "student", "reference"}
+    assert set(public["against_reference"]) == {"qwen", "student"}
+    assert set(public["against_reference"]["qwen"]) == {"micro_f1", "macro_f1", "exact_match"}
+    assert public["differences"]["qwen_minus_student"]["micro_f1_95ci"] == [-.23, .04]
+    assert "theme_counts" not in public and "sha256" not in public
+    for name in ("data.js", "trends.csv", "since.csv", "scores.csv"):
+        assert "private" not in (tmp_path / name).read_text(encoding="utf-8")
+    report.build(None, None, results, None, 50, tmp_path)
+    assert '"audit"' not in (tmp_path / "data.js").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("path,value", [
+    ("count", True),
+    ("practice_excluded", 151),
+    ("labels_per_review.human", "private"),
+    ("against_human.reference.micro_f1", float("nan")),
+    ("against_human.qwen.micro_f1_95ci", [0, 1, "private"]),
+    ("against_reference.student.count", 49),
+    ("differences.qwen_minus_student.micro_f1", .5),
+    ("differences.qwen_minus_student.micro_f1_95ci", [.4, .2]),
+])
+def test_bad_audit_rejected_before_any_export(tmp_path, path, value):
+    results, raw = audited_benchmark()
+    *parts, field = path.split(".")
+    target = raw
+    for part in parts:
+        target = target[part]
+    target[field] = value
+    with pytest.raises(ValueError):
+        report.build(None, None, results, None, 50, tmp_path, audit=raw)
+    assert not (tmp_path / "data.js").exists()

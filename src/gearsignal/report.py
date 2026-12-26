@@ -107,8 +107,8 @@ def _count(value: int) -> int:
     return value
 
 
-def _number(value: float, maximum: float = math.inf) -> float:
-    if type(value) not in (int, float) or not math.isfinite(value) or not 0 <= value <= maximum:
+def _number(value: float, maximum: float = math.inf, *, minimum: float = 0) -> float:
+    if type(value) not in (int, float) or not math.isfinite(value) or not minimum <= value <= maximum:
         raise ValueError("Invalid metric")
     return value
 
@@ -160,6 +160,55 @@ def _public_results(results: dict) -> dict:
     return public
 
 
+def _interval(values: list, *, minimum: float = 0) -> list[float]:
+    if not isinstance(values, list) or len(values) != 2:
+        raise ValueError("Expected two numeric confidence limits")
+    low, high = (_number(value, 1, minimum=minimum) for value in values)
+    if low > high:
+        raise ValueError("Invalid confidence limits")
+    return [low, high]
+
+
+def _public_audit(raw: dict) -> dict:
+    """Build a numeric allowlist. Private diagnostics, IDs and locks stay local."""
+    count = _count(raw["count"])
+    excluded = _count(raw["practice_excluded"])
+    resamples = _count(raw["resamples"])
+    if not count or count + excluded > 200 or not resamples:
+        raise ValueError("Invalid audit size")
+
+    def metrics(row, *, interval=False):
+        if _count(row["count"]) != count:
+            raise ValueError("Audit comparisons must cover the same blind subset")
+        result = {k: _number(row[k], 1) for k in ("micro_f1", "macro_f1", "exact_match")}
+        if interval:
+            result["micro_f1_95ci"] = _interval(row["micro_f1_95ci"])
+        return result
+
+    models = ("qwen", "student")
+    human = {k: metrics(raw["against_human"][k], interval=True) for k in (*models, "reference")}
+    gap = raw["differences"]["qwen_minus_student"]
+    delta = _number(gap["micro_f1"], 1, minimum=-1)
+    expected = human["qwen"]["micro_f1"] - human["student"]["micro_f1"]
+    if not math.isclose(delta, expected, abs_tol=1e-12):
+        raise ValueError("Audit difference does not match the paired scores")
+    return {
+        "count": count,
+        "practice_excluded": excluded,
+        "resamples": resamples,
+        "seed": _count(raw["seed"]),
+        "against_human": human,
+        "against_reference": {k: metrics(raw["against_reference"][k]) for k in models},
+        "differences": {"qwen_minus_student": {
+            "micro_f1": delta, "micro_f1_95ci": _interval(gap["micro_f1_95ci"], minimum=-1),
+        }},
+        "labels_per_review": {
+            k: _number(raw["labels_per_review"][k], len(THEMES) - 1, minimum=1)
+            for k in ("human", *models, "reference")
+        },
+    }
+
+
 def _write_groups(path: Path, groups: list[dict], year_column: str) -> None:
     with path.open("w", newline="", encoding="utf-8") as stream:
         writer = csv.writer(stream, lineterminator="\n")
@@ -194,6 +243,8 @@ def build(
     minimum: int,
     docs: Path,
     counts: dict | None = None,
+    *,
+    audit: dict | None = None,
 ) -> dict:
     """Regenerate a portable Pages directory. Leave unavailable sections explicitly pending."""
     if _count(minimum) == 0:
@@ -211,6 +262,13 @@ def build(
         "minimum": minimum, "counts": funnel, "results": scores,
         "tagger": tagger if groups else None, "groups": groups,
     }
+    if audit is not None:
+        if not {"qwen", "student"} <= scores.keys():
+            raise ValueError("Audit requires both local benchmark results")
+        try:
+            data["audit"] = _public_audit(audit)
+        except (TypeError, KeyError):
+            raise ValueError("Incomplete audit metrics") from None
     docs.mkdir(parents=True, exist_ok=True)
     if docs.resolve() != ASSETS.resolve():
         for asset in ("index.html", "styles.css", "report.js", "mouse.svg"):
@@ -219,6 +277,6 @@ def build(
     _write_groups(docs / "since.csv", windows, "start_year")
     (docs / "data.js").write_text(
         "window.GearSignal = " + json.dumps(data, ensure_ascii=True, allow_nan=False) + ";\n",
-        encoding="utf-8",
+        encoding="utf-8", newline="\n",
     )
     return data

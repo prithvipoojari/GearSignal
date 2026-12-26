@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="730" viewBox="0 0 680 730"
+     role="img" aria-labelledby="title description" lang="en">
+  <title id="title">GearSignal review pipeline and evaluation</title>
+  <desc id="description">DuckDB joins 43.9 million Amazon Electronics reviews with product metadata
+    and filters them to 30,096 reviews in Parquet. Three samples have no reviews in common.
+    Qwen labels 20,000 reviews for training a TF-IDF and logistic regression classifier.
+    Qwen is selected for its macro F1 on 100 development reviews and a projected
+    runtime within eight hours.
+    Both models are scored against the original reference labels on 200 held-out reviews.
+    A separate audit uses 50 blind human reviews from those same 200 cases.
+    Qwen tags the full corpus. The report shows complaint shares by brand, device and year
+    for groups with at least 50 reviews.</desc>
+  <defs>
+    <pattern id="dots" width="13" height="13" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1" fill="#354843"/>
+    </pattern>
+    <linearGradient id="result" x2="1" y2="0">
+      <stop stop-color="#1c3028"/>
+      <stop offset="1" stop-color="#121e1d"/>
+    </linearGradient>
+    <style>
+      text { font-family: "Segoe UI", Arial, sans-serif; font-size: 24px; fill: #f4f7f7 }
+      .heading { font-size: 30px; font-weight: 700; letter-spacing: -.6px }
+      .count { font-size: 33px; font-weight: 700; letter-spacing: -.6px; fill: #78ddda }
+      .caption { fill: #bdced0; font-size: 24px }
+      .label { font: bold 20px Consolas, "Liberation Mono", monospace; letter-spacing: 1.4px; fill: #78ddda }
+      .note { fill: #dce7e8 }
+      .lime { fill: #bffa6c }
+    </style>
+  </defs>
+  <rect width="680" height="730" rx="16" fill="#0b1013"/>
+  <rect x="494" y="9" width="168" height="76" fill="url(#dots)"/>
+  <path fill="url(#result)" d="M0 588H680V714Q680 730 664 730H16Q0 730 0 714Z"/>
+
+  <!-- The full data path stays separate from the three sample branches. -->
+  <g fill="none" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round">
+    <path stroke="#9bc867" d="M49 78V128M49 181V594"/>
+    <path stroke="#bffa6c" d="m43 123 6 6 6-6m-12 466 6 6 6-6"/>
+    <g stroke="#bffa6c">
+      <ellipse cx="49" cy="39" rx="18" ry="6"/>
+      <path d="M31 39V61a18 6 0 0 0 36 0V39M31 50a18 6 0 0 0 36 0"/>
+      <path d="m49 141 21 10-21 10-21-10Zm-20 18 20 10 20-10m-40 8 20 10 20-10"/>
+    </g>
+    <g stroke="#78ddda">
+      <path d="M49 296H84m-6-6 6 6-6 6M49 392H84m-6-6 6 6-6 6M49 488H84m-6-6 6 6-6 6"/>
+      <g fill="#0b1013">
+        <circle cx="49" cy="296" r="4"/>
+        <circle cx="49" cy="392" r="4"/>
+        <circle cx="49" cy="488" r="4"/>
+      </g>
+    </g>
+    <path stroke="#bffa6c" d="M32 610V644H68M41 634V627M51 634V618M61 634V610" stroke-width="4"/>
+  </g>
+
+  <!-- The three device types in the filtered corpus. -->
+  <g transform="translate(523 32)" fill="#121c1f" stroke="#90b8b2" stroke-width="2"
+     stroke-linejoin="round" stroke-linecap="round">
+    <rect x="0" y="8" width="48" height="29" rx="4"/>
+    <path d="M7 16H41M7 23H41" stroke-dasharray="2 6" stroke-width="3"/>
+    <path d="M15 30H33" stroke="#bffa6c"/>
+    <rect x="60" y="2" width="25" height="38" rx="12"/>
+    <path d="M60 18H85M72.5 2V18"/>
+    <path d="M72.5 9V13" stroke="#bffa6c" stroke-width="3"/>
+    <path d="M97 26V21a18 18 0 1 1 36 0v5" fill="none"/>
+    <rect x="96" y="21" width="8" height="15" rx="3"/>
+    <rect x="126" y="21" width="8" height="15" rx="3"/>
+    <path d="M130 36q0 6-13 6" stroke="#bffa6c" fill="none"/>
+  </g>
+
+  <text x="96" y="60" class="heading"><tspan class="lime">43.9M</tspan> Electronics reviews</text>
+  <text x="96" y="110" class="note">DuckDB joins metadata and filters reviews</text>
+  <text x="96" y="169" class="heading"><tspan class="lime">30,096</tspan> reviews in Parquet</text>
+
+  <text x="96" y="227" class="label">NON-OVERLAPPING SAMPLES</text>
+  <path d="M96 245H652M96 344H652M96 440H652" stroke="#314246" stroke-width="1.5"/>
+
+  <text x="96" y="294" class="count">20,000</text>
+  <text x="96" y="322" class="caption">Training</text>
+  <text x="274" y="288">Fit the student to Qwen labels</text>
+  <text x="274" y="318" class="note">TF-IDF + logistic regression</text>
+
+  <text x="96" y="390" class="count">100</text>
+  <text x="96" y="418" class="caption">Development</text>
+  <text x="274" y="384">Select Qwen by macro F1</text>
+  <text x="274" y="414" class="note">within the 8-hour budget</text>
+
+  <text x="96" y="486" class="count">200</text>
+  <text x="96" y="514" class="caption">Held-out test</text>
+  <text x="274" y="480">Score both models against</text>
+  <text x="274" y="510" class="note">original reference labels</text>
+  <path d="M107 530V551H139m-6-6 6 6-6 6" fill="none" stroke="#78ddda" stroke-width="2.5"
+        stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="154" y="559"><tspan fill="#78ddda" font-weight="700">50 blind human reviews</tspan> from this test set</text>
+
+  <text x="96" y="639" class="heading">Qwen tags all <tspan class="lime">30,096</tspan> reviews</text>
+  <text x="96" y="677" class="note">Complaint shares by brand, device and year</text>
+  <text x="96" y="707" class="note">for groups of at least 50 reviews</text>
+</svg>

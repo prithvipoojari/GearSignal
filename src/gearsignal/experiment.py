@@ -3,7 +3,7 @@
 import json
 from pathlib import Path
 
-from . import evaluation, llm, report, sampling
+from . import audit, evaluation, llm, report, sampling
 
 MINIMUM = 50
 
@@ -95,16 +95,10 @@ class Experiment:
             student.predict(self.source(split), model, self.runs / f"student_{split}.jsonl")
         return train
 
-    def score(self, split="test"):
-        if split not in ("dev", "test"):
-            raise ValueError("Score dev or test only")
-        if split == "test":
-            self.lock()
-        reference = self.references / f"{split}.jsonl"
+    def _predictions(self, split):
+        """Map each completed tagger run on a split to its predictions and run summary."""
         target = self.manifest["sizes"][split]
-        if ids(self.source(split)) != set(evaluation.read_labels(reference, max_records=target)):
-            raise ValueError(f"Reference IDs differ from {split} sample")
-        results = {}
+        found = {}
         for model in report.TAGGERS:
             folder = self.runs
             if split == "dev" and model == "qwen":
@@ -120,13 +114,56 @@ class Experiment:
                 summary["prompt_hash"] != llm.prompt_hash() or summary["model"] != llm.MODELS[model]
             ):
                 raise ValueError("Model run does not match frozen settings")
-            mistakes = folder / f"{model}_{split}.errors.jsonl"
+            found[model] = preds, summary
+        return found
+
+    def score(self, split="test", *, persist=True):
+        if split not in ("dev", "test"):
+            raise ValueError("Score dev or test only")
+        if split == "test":
+            self.lock()
+        reference = self.references / f"{split}.jsonl"
+        target = self.manifest["sizes"][split]
+        if ids(self.source(split)) != set(evaluation.read_labels(reference, max_records=target)):
+            raise ValueError(f"Reference IDs differ from {split} sample")
+        results = {}
+        for model, (preds, summary) in self._predictions(split).items():
+            mistakes = preds.with_name(f"{model}_{split}.errors.jsonl") if persist else None
             scores = evaluation.evaluate(reference, preds, expected_count=target, errors=mistakes)
             results[model] = {**scores, "metrics": summary}
         if not results:
             raise ValueError("No completed predictions available for this split")
-        save(self.runs / f"{split}_scores.json", results)
+        if persist:
+            save(self.runs / f"{split}_scores.json", results)
         return results
+
+    def _score_audit(self, manual, *, verify_only):
+        runs = {model: preds for model, (preds, _) in self._predictions("test").items()}
+        return audit.score(
+            manual / "test.jsonl", manual / "calibration.json",
+            self.source("test"), self.references / "test.jsonl", runs,
+            self.runs / "human_test.json", verify_only=verify_only,
+        )
+
+    def audit(self, manual):
+        """Score the frozen test runs and reference against blind hand labels."""
+        self.lock()
+        result = self._score_audit(manual, verify_only=False)
+        save(self.runs / "audit_test.json", result)
+        return result
+
+    def _locked_audit(self, manual):
+        """Never publish a stale summary or silently extend the human label lock."""
+        summary = self.runs / "audit_test.json"
+        lock = self.runs / "human_test.json"
+        if not summary.exists() and not lock.exists():
+            return None
+        if not all(path.is_file() for path in (summary, lock, manual / "test.jsonl")):
+            raise ValueError("Incomplete audit. Check the manual labels, lock and saved scores.")
+        current = self._score_audit(manual, verify_only=True)
+        if current != read(summary):
+            raise ValueError("Saved audit does not match the locked inputs. Run audit again.")
+        return current
 
     def _complete_qwen(self, reviews, predictions, n):
         """Reuse identical frozen predictions, including their measured timing."""
@@ -162,14 +199,41 @@ class Experiment:
             ) TO ? (FORMAT JSON)""", [str(reviews), str(predictions), str(source)])
         llm.run("qwen", source, predictions, n)
 
-    def publish(self, trends=False):
+    def _check_cached_trends(self, name, predictions, n):
+        """Validate cached settings and test labels before the full review join."""
+        metrics = predictions.with_suffix(".metrics.json")
+        if not (predictions.is_file() and metrics.is_file()):
+            raise ValueError("Offline trends need completed predictions and timing metrics")
+        summary = read(metrics)
+        if name == "qwen":
+            identity = {"model": llm.MODELS[name], "prompt_hash": llm.prompt_hash()}
+        else:
+            from .student import MODEL_NAME
+
+            identity = {"model": MODEL_NAME}
+        if summary["count"] != n or not identity.items() <= summary.items():
+            raise ValueError("Cached trend run does not match the frozen settings")
+        test = evaluation.read_labels(self.runs / f"{name}_test.jsonl")
+        with predictions.open(encoding="utf-8") as rows:
+            for line in rows:
+                row = json.loads(line)
+                if name == "qwen" and not identity.items() <= row.items():
+                    raise ValueError("Mixed Qwen runs in cached trend predictions")
+                expected = test.pop(row["review_id"], None)
+                if expected is not None and set(row["themes"]) != expected:
+                    raise ValueError("Cached trend predictions differ from the test run")
+        if test:
+            raise ValueError("Cached trend predictions are missing test reviews")
+
+    def publish(self, trends=False, *, manual=None, offline=False):
         """Export only aggregates. Choose the faster feasible local method on development."""
-        results = self.score()
+        if offline and not all((self.runs / f).is_file() for f in ("protocol.json", "reference_test.json")):
+            raise ValueError("Offline reports require an existing benchmark and test reference lock")
+        results = self.score(persist=not offline)
+        verified = self._locked_audit(manual or self.data / "manual")
         name, reviews, predictions = None, None, None
         if trends:
-            from . import student
-
-            dev = self.score("dev")
+            dev = self.score("dev", persist=not offline)
             if not {"student", "qwen"} <= dev.keys():
                 raise ValueError("Both local taggers need development scores before trend selection")
             reviews = self.data / "reviews.parquet"
@@ -179,14 +243,19 @@ class Experiment:
             name = "student"
             if hours <= 8 and dev["qwen"]["macro_f1"] > dev["student"]["macro_f1"] + 0.02:
                 name = "qwen"
-            save(self.runs / "selection.json", {
-                "tagger": name, "projected_qwen_hours": hours,
-                "dev_macro_f1": {k: v["macro_f1"] for k, v in dev.items()},
-            })
             predictions = self.runs / f"{name}_all.jsonl"
-            if name == "student":
-                student.predict(reviews, self.runs / "classifier.joblib", predictions)
+            if offline:
+                self._check_cached_trends(name, predictions, n)
             else:
-                self._complete_qwen(reviews, predictions, n)
+                save(self.runs / "selection.json", {
+                    "tagger": name, "projected_qwen_hours": hours,
+                    "dev_macro_f1": {k: v["macro_f1"] for k, v in dev.items()},
+                })
+                if name == "student":
+                    from . import student
+
+                    student.predict(reviews, self.runs / "classifier.joblib", predictions)
+                else:
+                    self._complete_qwen(reviews, predictions, n)
         return report.build(reviews, predictions, results, name, MINIMUM, self.docs,
-                            read(self.data / "counts.json"))
+                            read(self.data / "counts.json"), audit=verified)
